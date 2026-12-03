@@ -232,8 +232,9 @@ function upgradeRaw(raw) {
 // trimmed, roots expanded to absolute paths, origin and work names unique (repositories unique
 // within their work) so they can be used as URL segments.
 function normalizeOrigins(raw) {
-  if (!Array.isArray(raw) || raw.length === 0) {
-    throw new Error('"origins" must be a non-empty array.');
+  // An empty list is allowed (a fresh setup): origins can then be added from the web UI.
+  if (!Array.isArray(raw)) {
+    throw new Error('"origins" must be an array.');
   }
   const seenOrigins = new Set();
   const seenWorks = new Set();
