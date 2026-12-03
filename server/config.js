@@ -233,8 +233,10 @@ function upgradeRaw(raw) {
 // within their work) so they can be used as URL segments. "origins" may be left out or empty (a
 // fresh install's taskmgr.json is "{}"): nothing is listed until one is added.
 function normalizeOrigins(raw) {
-  if (raw === undefined) raw = [];
-  if (!Array.isArray(raw)) throw new Error('"origins" must be an array.');
+  // An empty list is allowed (a fresh setup): origins can then be added from the web UI.
+  if (!Array.isArray(raw)) {
+    throw new Error('"origins" must be an array.');
+  }
   const seenOrigins = new Set();
   const seenWorks = new Set();
   const works = [];
@@ -613,7 +615,7 @@ function resolveConfig() {
   // is done when there is no such folder, or a name cannot name one; refused when the new folder
   // exists already. Returns the function that moves the folder back, should the file not be written.
   function renameFolder(raw, names, newNames) {
-    const none = () => {};
+    const none = () => { };
     if (![...names, ...newNames].every(plain)) return none;
     const from = path.join(originsDir, ...names);
     const to = path.join(originsDir, ...newNames);
