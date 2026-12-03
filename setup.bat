@@ -1,5 +1,5 @@
 @echo off
-rem Windows version of setup.sh: create .env, taskmgr.json and data\users.json from the examples,
+rem Windows version of setup.sh: create .env and data\users.json from the examples and an empty taskmgr.json,
 rem install pnpm, the dependencies and pm2, and build the web UI.
 setlocal
 cd /d "%~dp0"
@@ -9,8 +9,8 @@ if not exist .env (
   echo Copied .env.example to .env
 )
 if not exist taskmgr.json (
-  copy taskmgr.json.example taskmgr.json >nul
-  echo Copied taskmgr.json.example to taskmgr.json
+  > taskmgr.json echo {}
+  echo Created an empty taskmgr.json
 )
 if not exist data\users.json (
   copy data\users.example.json data\users.json >nul

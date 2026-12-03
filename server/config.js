@@ -230,11 +230,11 @@ function upgradeRaw(raw) {
 // Validate and normalize the "origins" array into { works, origins }: one list of works, each with
 // its origin, and the named origins with their income (an origin may have no works yet). Names are
 // trimmed, roots expanded to absolute paths, origin and work names unique (repositories unique
-// within their work) so they can be used as URL segments.
+// within their work) so they can be used as URL segments. "origins" may be left out or empty (a
+// fresh install's taskmgr.json is "{}"): nothing is listed until one is added.
 function normalizeOrigins(raw) {
-  if (!Array.isArray(raw) || raw.length === 0) {
-    throw new Error('"origins" must be a non-empty array.');
-  }
+  if (raw === undefined) raw = [];
+  if (!Array.isArray(raw)) throw new Error('"origins" must be an array.');
   const seenOrigins = new Set();
   const seenWorks = new Set();
   const works = [];

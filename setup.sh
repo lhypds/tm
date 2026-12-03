@@ -8,8 +8,8 @@ if [ ! -f .env ]; then
 fi
 
 if [ ! -f taskmgr.json ]; then
-  cp taskmgr.json.example taskmgr.json
-  echo "Copied taskmgr.json.example to taskmgr.json"
+  echo '{}' > taskmgr.json
+  echo "Created an empty taskmgr.json"
 fi
 
 if [ ! -f data/users.json ]; then

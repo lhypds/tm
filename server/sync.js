@@ -341,7 +341,7 @@ function pruneOrigins(dataDir, works) {
 // source_path (a folder on the other machine) is left out.
 function toMirror(dataDir, pushed) {
   const name = (v, key) => (v && typeof v[key] === 'string' ? v[key].trim() : '');
-  for (const g of pushed.origins) {
+  for (const g of pushed.origins || []) {
     const origin = name(g, 'origin');
     for (const w of g.works || []) {
       const work = name(w, 'work');
@@ -370,7 +370,7 @@ function toMirror(dataDir, pushed) {
 function mergeConfigs(here, pushed, ownTasks = () => false, baseFilters) {
   const name = (v, key) => (v && typeof v[key] === 'string' ? v[key].trim() : '');
   const merged = { ...here, ...pushed, filters: mergeFilters(here.filters, pushed.filters, baseFilters), origins: (here.origins || []).map(g => ({ ...g, works: [...(g.works || [])] })) };
-  for (const g of pushed.origins) {
+  for (const g of pushed.origins || []) {
     const origin = name(g, 'origin');
     let target = merged.origins.find(o => name(o, 'origin') === origin);
     if (!target) {

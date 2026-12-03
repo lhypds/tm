@@ -46,7 +46,7 @@ Machines Run dialog above). Both are links, opened in the same tab: the server's
 server, the machine id to the web UI of this computer (`http://localhost:<port>`, the port its tm answered on). `shift` + `r` follows whichever  
 of the two links the page has, so it switches between this computer's page and the server's.  
 
-Configuration: `taskmgr.json` (copy `taskmgr.json.example`; the file is git-ignored).  
+Configuration: `taskmgr.json` (`./setup.sh` creates it empty, `{}`; `taskmgr.json.example` is a filled-in example; the file is git-ignored).  
 The bare `tm` command reads the same file:  
 ```
 {
@@ -86,14 +86,14 @@ Login: the web UI asks for a username and password. Accounts are a list in `data
 all seeing the same works. The file is read on every login, so edits apply without a restart:  
 ```
 [
-  { "username": "admin", "password": "change-me" },
+  { "username": "admin", "password": "taskmgr" },
   { "username": "liu", "password": "..." }
 ]
 ```
-Without the file nobody can log in. Sessions are kept in memory, so a restart signs everyone out  
+`./setup.sh` creates it with one account, `admin` / `taskmgr`: change the password. Without the file nobody can log in. Sessions are kept in memory, so a restart signs everyone out  
 (the browser remembers the password and logs back in by itself until "Log out").  
 
-Setup (installs dependencies, creates `.env`, `taskmgr.json` and `data/users.json` from the examples, builds the frontend):  
+Setup (installs dependencies, creates `.env` and `data/users.json` from the examples and an empty `taskmgr.json`, builds the frontend):  
 `./setup.sh`  
 
 Run as a background service with pm2 (`pnpm add -g pm2`):  
