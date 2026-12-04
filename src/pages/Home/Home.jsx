@@ -24,7 +24,7 @@ import {
 } from "@components";
 import {
   PlusIcon,
-  SearchIcon,
+  EnterIcon,
   XIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -674,6 +674,14 @@ export default function Home({ all = false }) {
     setPane(view === "board" ? (task ? boardStatus(task) : boardPaneOf(pane)) : "tasks");
   }
   const boardPaneOf = (p) => (boardStatuses.includes(p) ? p : boardStatuses[0]);
+
+  // Enter in the search box, or its enter button: the past search or the work / repository chosen
+  // under it, else onto the tasks.
+  function searchEnter() {
+    if (historyShown && searchHistory[hitIndex]) searchAgain(searchHistory[hitIndex]);
+    else if (hitsOpen && spaceHits[hitIndex]) openHit(spaceHits[hitIndex]);
+    else focusTasks();
+  }
 
   function openHit(hit) {
     remember(query);
@@ -1760,7 +1768,7 @@ export default function Home({ all = false }) {
         return true;
       }
       // e / i edit a text file, as they edit the task's text in its preview
-      if (["e", "i"].includes(name) && previewKind(preview.name) === "text") {
+      if (["e", "i"].includes(name) && previewKind(preview.name) === "text" && !preview.local) {
         setPreviewEditing(true);
         return true;
       }
@@ -2137,7 +2145,6 @@ export default function Home({ all = false }) {
         </div>
 
         <div className={styles.search}>
-          <SearchIcon className={styles.searchIcon} />
           <input
             ref={searchRef}
             className={`input ${styles.searchInput}`}
@@ -2176,12 +2183,7 @@ export default function Home({ all = false }) {
               }
               if (e.key === "Enter") {
                 e.preventDefault();
-                if (historyShown && searchHistory[hitIndex]) {
-                  searchAgain(searchHistory[hitIndex]);
-                  return;
-                }
-                if (hitsOpen && spaceHits[hitIndex]) openHit(spaceHits[hitIndex]);
-                else focusTasks();
+                searchEnter();
                 return;
               }
               if (e.key !== "Escape") return;
@@ -2213,6 +2215,16 @@ export default function Home({ all = false }) {
               <XIcon />
             </button>
           )}
+          <button
+            type="button"
+            className={styles.searchEnter}
+            onMouseDown={(e) => e.preventDefault()} // the box keeps the focus, and what is chosen under it
+            onClick={searchEnter}
+            aria-label={t("header.searchEnter")}
+            title={t("header.searchEnter")}
+          >
+            <EnterIcon />
+          </button>
           {historyShown && (
             <ul className={styles.searchHits} role="listbox">
               {searchHistory.map((text, i) => (

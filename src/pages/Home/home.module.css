@@ -85,32 +85,21 @@
 
 .search {
   position: relative;
-  width: 420px;
+  width: 480px;
   max-width: 100%;
 }
 
-.searchIcon {
-  position: absolute;
-  left: 8px;
-  top: 50%;
-  width: 12px;
-  height: 12px;
-  transform: translateY(-50%);
-  color: var(--muted);
-  pointer-events: none;
-}
-
 .searchInput {
-  padding-left: 26px;
-  padding-right: 26px;
+  height: 28px;
+  padding-right: 60px; /* the clear and enter buttons */
 }
 
 .searchClear {
   position: absolute;
   top: 0;
-  right: 0;
-  width: 26px;
-  height: 26px;
+  right: 32px;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -160,6 +149,28 @@
 
 .searchClear:hover {
   color: var(--fg);
+}
+
+/* At the right end of the box, as stash's: enter, in a cell of its own past a line. */
+.searchEnter {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 32px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border: none;
+  border-left: var(--line) solid var(--border);
+  color: var(--fg);
+}
+
+.searchEnter svg {
+  width: 14px;
+  height: 14px;
 }
 
 .searchClear svg {

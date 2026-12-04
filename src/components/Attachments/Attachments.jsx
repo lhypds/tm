@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { withKey } from "@utils/keys";
 import { MinusIcon, PlusIcon, XIcon } from "@components/icons";
 import { fileUrl } from "@utils/api";
@@ -11,7 +11,8 @@ const NONE_OPEN = new Set();
 
 // The files in a task folder, plus a drop zone to add more. `files` are the saved ones
 // ({ name, rel, size, isDir }) and link to the file; `pending` are File objects not uploaded yet
-// (a new task gets its files once it is created). A PDF, image or text file opens in onPreview;
+// (a new task gets its files once it is created), which link to the browser's copy of the file
+// ({ name, size, url, local: true } to onPreview). A PDF, image or text file opens in onPreview;
 // any other file opens in a new tab. A folder that is synced comes with its `children` (see
 // listFiles in server/index.js) and opens and closes with the + / − at its left (`open`, the rels
 // of the folders opened, and onToggle(rel), see useTaskFiles); what is in an open one is listed
@@ -24,6 +25,10 @@ export default function Attachments({ className, space, files, pending = [], bus
   const rows = useMemo(() => fileRows(files, open), [files, open]);
   // with a folder to open, every name moves right by the + / −'s width, so folders and files line up
   const tree = files.some((f) => f.children);
+  // the files not uploaded yet open from the browser's own copy, as a saved one opens from its rel
+  // (a PDF, image or text file in onPreview, marked `local`: there is no file to write to yet)
+  const pendingUrls = useMemo(() => pending.map((f) => URL.createObjectURL(f)), [pending]);
+  useEffect(() => () => pendingUrls.forEach((u) => URL.revokeObjectURL(u)), [pendingUrls]);
 
   const add = (list) => {
     const picked = Array.from(list || []);
@@ -90,9 +95,21 @@ export default function Attachments({ className, space, files, pending = [], bus
             ))}
             {pending.map((f, i) => (
               <li key={`${f.name}-${i}`}>
-                <span className={styles.fileName} title={f.name}>
+                <a
+                  className={styles.fileName}
+                  href={pendingUrls[i]}
+                  title={f.name}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => {
+                    if (!onPreview || !previewKind(f.name)) return;
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                    onPreview({ name: f.name, size: f.size, url: pendingUrls[i], local: true });
+                  }}
+                >
                   <FileName name={f.name} />
-                </span>
+                </a>
                 <span className={`muted ${styles.fileMeta}`}>{formatSize(f.size)}</span>
                 <button type="button" className={styles.fileRemove} onClick={() => onRemovePending(i)} aria-label={t("attach.remove", { name: f.name })}>
                   <XIcon />

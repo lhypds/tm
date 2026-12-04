@@ -91,7 +91,8 @@ function TextView({ url, highlight, editing, onEdit, onEndEdit, onSave, textRef 
 // esc). The text is written as typed, and onSaved is called so the file's size is re-read. Beside
 // the name, download and delete (onDelete, which asks first; greyed out without it). `file` is
 // { name, rel } from a task's files, with `url` when its content is from elsewhere than the file
-// at `rel` (a run's copy of a text, see RunModal).
+// at `rel` (a run's copy of a text, see RunModal), and `local` when it is not uploaded yet (a new
+// task's, see Attachments): that one is only read, never edited.
 export default function FilePreviewModal({ space, file, editing, onEdit, onEndEdit, onSaved, onDelete, onClose }) {
   const { t } = useTranslation();
   const [zoom, setZoom] = useState(false);
@@ -165,7 +166,15 @@ export default function FilePreviewModal({ space, file, editing, onEdit, onEndEd
             </div>
           )}
           {kind === "text" && (
-            <TextView url={url} highlight={highlighterFor(file.name)} editing={editing} onEdit={onEdit} onEndEdit={onEndEdit} onSave={save} textRef={textRef} />
+            <TextView
+              url={url}
+              highlight={highlighterFor(file.name)}
+              editing={editing && !file.local}
+              onEdit={file.local ? undefined : onEdit}
+              onEndEdit={onEndEdit}
+              onSave={save}
+              textRef={textRef}
+            />
           )}
         </div>
       )}

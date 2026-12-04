@@ -114,6 +114,16 @@ export function SearchIcon({ className }) {
   );
 }
 
+// the return key's arrow: down, then back to the left
+export function EnterIcon({ className }) {
+  return (
+    <Icon className={className}>
+      <polyline points="9 10 4 15 9 20" />
+      <path d="M20 4v7a4 4 0 0 1-4 4H4" />
+    </Icon>
+  );
+}
+
 export function XIcon({ className }) {
   return (
     <Icon className={className}>
