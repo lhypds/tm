@@ -265,7 +265,8 @@ async function droppedFolder(dt) {
 // folder's name and path: on a work's block, on a repository of that work; elsewhere, on a work,
 // into the origin it was dropped in. The path is the source folder when the folder has a .git,
 // else the tasks folder. Tasks dragged from the list onto a work or repository row go into it:
-// `onMoveTasks(keys, { work, repository })`.
+// `onMoveTasks(keys, { work, repository })`. Files (not a folder) dropped on such a row are for a
+// new task there: `onDropFiles({ work, repository }, files)`.
 export default function SpaceTree({
   works,
   origins,
@@ -287,6 +288,7 @@ export default function SpaceTree({
   onDelete,
   onMove,
   onMoveTasks,
+  onDropFiles,
 }) {
   const { t } = useTranslation();
   const groups = groupWorksByOrigin(works, origins);
@@ -354,8 +356,13 @@ export default function SpaceTree({
           if (!isFiles(e)) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = "copy";
-          const to = fileTarget(e);
-          setFileOver((cur) => (cur?.work === to.work && cur?.origin === to.origin ? cur : to));
+          // on a work or repository row, that row is shaded (files dropped there are for a new task in
+          // it); elsewhere the block a folder would be added to. What is dragged cannot be told
+          // apart from a folder until the drop, and a folder on a row still adds to its work.
+          const row = taskTarget(e);
+          setTaskOver(row && `${row.work}/${row.repository}`);
+          const to = row ? null : fileTarget(e);
+          setFileOver((cur) => (!to ? null : cur?.work === to.work && cur?.origin === to.origin ? cur : to));
         }}
         onDragLeave={(e) => {
           if (e.currentTarget.contains(e.relatedTarget)) return;
@@ -379,9 +386,15 @@ export default function SpaceTree({
           if (!isFiles(e)) return;
           e.preventDefault();
           setFileOver(null);
+          setTaskOver(null);
           const to = fileTarget(e);
+          const row = taskTarget(e);
+          const files = Array.from(e.dataTransfer.files); // gone once the drop event is over
           const folder = await droppedFolder(e.dataTransfer);
-          if (!folder) return;
+          if (!folder) {
+            if (row && files.length) onDropFiles?.(row, files);
+            return;
+          }
           const paths = folder.git ? { sourcePath: folder.path } : { tasksPath: folder.path };
           onAdd(
             to.work

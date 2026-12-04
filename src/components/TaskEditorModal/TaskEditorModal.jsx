@@ -33,13 +33,14 @@ function HeaderButton({ label, keys, dot, pressed, disabled, onClick, children }
 
 // The task dialog: a task's task.txt in one text area, the way the terminal opens it in $EDITOR
 // (the first line is the title), for a new task (`task` null: "New task", or with `parent` a
-// subtask of that task, which the title says) and for an existing one (`task`: "Task", opened with
+// subtask of that task, which the title says, followed by the work / repository of `space` it goes
+// into) and for an existing one (`task`: "Task", opened with
 // space or a double click on it). `isOpen` is separate so a closed dialog keeps its last text until it reopens.
 // Nothing is written until it is saved, with the button at the bottom right, which also closes the
 // dialog, or cmd/ctrl+s, which leaves it open (`keep`) and executes nothing (cmd/ctrl+s again, with
 // nothing typed since, closes it):
 // onSave({ text, files, prompt, execute, keep }), `files` the attachments added to a new task (kept until
-// then), `prompt` the Prompt area's text, or null while that is hidden (the prompt is left as it is).
+// then; it opens with `initialFiles` among them, the files dropped on the list to make it),`prompt` the Prompt area's text, or null while that is hidden (the prompt is left as it is).
 // The brain beside the title shows the Prompt area under the text, the task's prompt.txt (`prompt`:
 // its saved text, null for none, undefined until read). With a prompt typed there the button reads
 // "Save & Execute" (`execute`): the task is saved and Claude Code runs on it; with it blank or
@@ -78,6 +79,7 @@ export default function TaskEditorModal({
   promptDefault,
   onPromptOpen,
   files = [],
+  initialFiles,
   selectedRel,
   onSelectRel,
   run,
@@ -95,7 +97,10 @@ export default function TaskEditorModal({
   onDeleteFile,
 }) {
   const { t } = useTranslation();
-  const title = task ? t("panel.heading") : parent ? t("editor.newSubtask", { name: parent.title || parent.id }) : t("editor.newTask");
+  // a new task's title says where it goes: its work, and repository when it has one
+  const where = !task && space ? [space.work, space.repository].filter(Boolean).join(" / ") : "";
+  const heading = task ? t("panel.heading") : parent ? t("editor.newSubtask", { name: parent.title || parent.id }) : t("editor.newTask");
+  const title = where ? `${heading} · ${where}` : heading;
   const savedText = task?.details ?? "";
   const savedPrompt = (task && savedPromptText) || "";
   const [text, setText] = useState("");
@@ -116,7 +121,7 @@ export default function TaskEditorModal({
     base.current = { text: savedText, prompt: savedPrompt };
     setText(savedText);
     setPrompt(savedPrompt);
-    setPending([]);
+    setPending(taskKey ? [] : initialFiles || []);
     setAfter("push");
     setPromptOpen(taskKey ? !!promptDefault : false);
     setSection(taskKey ? null : "task");
@@ -214,6 +219,39 @@ export default function TaskEditorModal({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [isOpen]);
+
+  // A new task's: files pasted (copied in the Finder, or a screenshot), the caret in a text or not,
+  // or dropped anywhere on the dialog (its texts too), are added to its attachments as a drop on
+  // the files area would; text pasted or dragged goes in as usual. The files area's own drop stops
+  // there and does not reach here (it would add the files twice).
+  useEffect(() => {
+    if (!isOpen || task) return undefined;
+    const add = (files) => {
+      const list = Array.from(files || []);
+      if (list.length) setPending((p) => [...p, ...list]);
+      return list.length > 0;
+    };
+    const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
+    const onPaste = (e) => {
+      if (add(e.clipboardData?.files)) e.preventDefault(); // not the file's name as text too
+    };
+    const onDragOver = (e) => {
+      if (hasFiles(e)) e.preventDefault(); // else the browser opens the file in place of the page
+    };
+    const onDrop = (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      add(e.dataTransfer.files);
+    };
+    document.addEventListener("paste", onPaste);
+    document.addEventListener("dragover", onDragOver);
+    document.addEventListener("drop", onDrop);
+    return () => {
+      document.removeEventListener("paste", onPaste);
+      document.removeEventListener("dragover", onDragOver);
+      document.removeEventListener("drop", onDrop);
+    };
+  }, [isOpen, task]);
 
   // The page's keys, with the caret in no text (see above).
   const keys = (key) => {

@@ -1118,21 +1118,12 @@ export default function Home({ all = false }) {
     }
   }
 
-  // Files dropped on a row of the list (see TaskList): uploaded into that task's folder, one after
-  // another; those that got there stay when a later one fails. The attachments shown re-read after.
-  async function uploadToTask(task, files) {
-    showToast(t("toast.uploading"), null);
-    let done = 0;
-    try {
-      for (const f of files) {
-        await api.uploadFile(task.space, task.rel, f);
-        done++;
-      }
-      showToast(t("toast.uploaded", { count: done, title: task.title || task.id }));
-    } catch (e) {
-      showToast(e.message, 4000);
-    }
-    if (done) setLoads((n) => n + 1);
+  // Files dropped on the list (see TaskList): the new task editor opens with them attached, for a
+  // subtask of the row they were dropped on, or (target null, on the blank area) for a task in the
+  // folder on the right, when one can be added there.
+  function dropFiles(target, files) {
+    if (target) setCreating({ space: target.space, dir: target.rel, status: "todo", parent: target, files });
+    else if (canAdd) setCreating({ space, dir, status: "todo", parent: null, files });
   }
 
   // A drag in the list (see TaskList): `list` into `target`, as its subtasks, or with target null
@@ -1164,6 +1155,13 @@ export default function Home({ all = false }) {
     } catch (e) {
       showToast(e.message);
     }
+  }
+
+  // Files dropped on a work or repository of the tree (see SpaceTree): the new task editor opens
+  // with them attached, for a task at the top of that space; what is shown stays as it is.
+  function dropFilesToSpace(to, files) {
+    const origin = (works || []).find((w) => w.work === to.work)?.origin || "";
+    setCreating({ space: { origin, work: to.work, repository: to.repository }, dir: "", status: "todo", parent: null, files });
   }
 
   // A drag from the list onto a work or repository of the tree (see SpaceTree): the tasks of `keys`
@@ -2119,7 +2117,8 @@ export default function Home({ all = false }) {
           onPreview={setPeek}
           onToggleDone={toggleDone}
           onMove={moveTasks}
-          onDropFiles={uploadToTask}
+          onDropFiles={dropFiles}
+          dropToTop={canAdd}
           empty={empty}
         />
       </div>
@@ -2374,6 +2373,7 @@ export default function Home({ all = false }) {
             onDelete={setRemoving}
             onMove={moveSpace}
             onMoveTasks={moveTasksToSpace}
+            onDropFiles={dropFilesToSpace}
           />
         </aside>
         {/* The fold bars are never left focused (not in the tab order; the focus is let go after the
@@ -2671,6 +2671,7 @@ export default function Home({ all = false }) {
         task={creating ? null : peekTask}
         space={creating?.space}
         parent={creating?.parent}
+        initialFiles={creating?.files}
         saving={saving}
         keysRef={editorKeys}
         prompt={peekAttachments.prompt}
