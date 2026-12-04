@@ -239,7 +239,9 @@ export default function TaskEditorModal({
       if (hasFiles(e)) e.preventDefault(); // else the browser opens the file in place of the page
     };
     const onDrop = (e) => {
-      if (!hasFiles(e)) return;
+      // a drop taken already (the tree's or the list's, which opened this dialog with the files,
+      // the dialog showing before the event got here) is not added again
+      if (e.defaultPrevented || !hasFiles(e)) return;
       e.preventDefault();
       add(e.dataTransfer.files);
     };
