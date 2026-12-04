@@ -9,6 +9,13 @@
 //   POST   /api/ai/prompt            { work, repository?, prompt, text?, after?, machine? }: start Claude Code in that
 //                                    space with the prompt, on no task and making none (the new task dialog's
 //                                    Execute); `text` is the task text typed there, given as context; 201 { run }
+//   POST   /api/ai/analyze           { url, work?, repository? } (JSON), or ?name=<file name>&work&repository
+//                                    with the raw file as the body (application/octet-stream): Claude Code
+//                                    reads the link or the file, here, and answers a task made from it:
+//                                    { text, space: { work, repository } | null }, the space picked among
+//                                    those with a tasks folder by their descriptions, work / repository
+//                                    the one open in the web UI (see ai/analyze.js; the search box's
+//                                    enter on a pasted URL or file)
 //   GET    /api/ai/machines          the machines Claude Code can be run on from here: { machines }
 //   DELETE /api/ai/machines/<name>   forget a machine: { ok }
 //   POST   /api/ai/machine/run       { machine, prompt }: start Claude Code on that machine with the prompt as
@@ -44,10 +51,12 @@ const path = require('path');
 const express = require('express');
 
 const { TASK_FILE, PROMPT_FILE, readPrompt, readTaskDir } = require('../../utils/task');
-const { isDirectory, spaceOf, taskDirIn, titleOf, afterOf, buildFreePrompt, cwdOf } = require('../../ai/task');
+const { isDirectory, spaceOf, spacesOf, taskDirIn, titleOf, afterOf, buildFreePrompt, cwdOf } = require('../../ai/task');
 const session = require('../../ai/session');
 const remote = require('../../ai/remote');
 const record = require('../../ai/record');
+const { analyze } = require('../../ai/analyze');
+const { appendLog } = require('../../utils/logfile');
 
 const KEEP_MS = 25 * 1000;  // a comment this often keeps an event stream open
 
@@ -167,6 +176,40 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     if (!target) throw httpError(400, `"${asked}" does not sync this folder.`);
     const run = await remote.startPrompt({ machine: target.name, prompt, ...ref, window: !onHere(body, target.name) });
     res.status(201).json({ run: remote.publicRun(run, true) });
+  });
+
+  // A pasted link or file read by Claude Code, on this machine (its Chrome and Slack logins), into a
+  // new task's text; nothing is written. A file is in the body as it is, its name in the query.
+  app.post('/api/ai/analyze', express.raw({ type: 'application/octet-stream', limit: '50mb' }), async (req, res) => {
+    const name = String(req.query.name || '');
+    const args = name ? req.query : req.body || {};
+    const url = name ? '' : String(args.url || '').trim();
+    if (!name && !/^https?:\/\/\S+$/i.test(url)) throw httpError(400, 'Missing url or file.');
+    const log = (text) => {
+      try {
+        for (const l of String(text).replace(/\s+$/, '').split('\n')) appendLog(logFile, `${new Date().toISOString()} analyze ${l}\n`);
+      } catch (e) { /* the log is not worth failing the analysis */ }
+    };
+    // where it can go: the spaces with a tasks folder, out of the hidden works, each with the
+    // descriptions of its origin, work and repository
+    const originDesc = new Map((config.getOrigins() || []).map(o => [o.origin, o.description]));
+    const works = config.getWorks().filter(w => !w.hidden);
+    const pathOf = (s) => [s.origin, s.work, s.repository].filter(Boolean).join('/');
+    const spaces = spacesOf(works).filter(s => s.root).map(s => {
+      const w = works.find(x => x.work === s.work) || {};
+      const r = s.repository ? (w.repositories || []).find(x => x.name === s.repository) || {} : null;
+      const description = [originDesc.get(w.origin), w.description, r && r.description].filter(Boolean).join(' / ');
+      return { path: pathOf({ origin: w.origin, work: s.work, repository: s.repository }), description, work: s.work, repository: s.repository || '' };
+    });
+    const open = spaces.find(s => s.work === String(args.work || '') && s.repository === String(args.repository || ''));
+    try {
+      const r = await analyze({ url, name, data: Buffer.isBuffer(req.body) ? req.body : null, spaces, current: open ? open.path : '', log });
+      const picked = spaces.find(s => s.path === r.space);
+      res.json({ text: r.text, space: picked ? { work: picked.work, repository: picked.repository } : null });
+    } catch (e) {
+      log(`failed: ${e.message}`);
+      throw httpError(502, e.message);
+    }
   });
 
   // The machines Claude Code can be run on from here: those that sync with this server and those whose

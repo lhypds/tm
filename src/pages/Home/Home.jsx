@@ -39,7 +39,7 @@ import {
   TaskIcon,
 } from "@components/icons";
 import { BOARD_STATUSES, boardStatus } from "@components/TaskBoard";
-import { showToast, Checkbox } from "@ui";
+import { showToast, hideToast, Checkbox } from "@ui";
 import { useAuth } from "@store";
 import * as api from "@utils/api";
 import { ALL_MONTHS, inPeriod, taskMonths, monthLabel, previewKind, flattenTasks, filterTasks, formatDateTime } from "@utils/task";
@@ -47,7 +47,7 @@ import { groupWorksByOrigin, runName, runId, ambiguousRunNames } from "@utils/wo
 import { copyText } from "@utils/clipboard";
 import { useTaskFiles } from "@components/Attachments";
 import { RunModal, MachinesModal, RunOnModal, PlaylistModal, useRuns, isMachineRun } from "@ai";
-import { getMachines } from "@ai/api";
+import { getMachines, analyzeLink, analyzeFile } from "@ai/api";
 import { findHere, getHere, getHereUrl, useHere, isLocalPage } from "@utils/here";
 import { useShortcuts, useWheelSteps, moveIndex, isTyping, modKey, withKey } from "@utils/keys";
 import styles from "./home.module.css";
@@ -233,19 +233,28 @@ export default function Home({ all = false }) {
   // it (see useTaskFiles), since a file pushed from another machine changes no list.
   const [loads, setLoads] = useState(0);
   const [query, setQuery] = useState("");
+  // A link alone in the box is pasted to make a task of it (enter, see analyzeToTask), not searched
+  // for: the list and the works under the box are as with the box empty.
+  const pastedLink = /^https?:\/\/\S+$/i.test(query.trim()) ? query.trim() : "";
+  const searchQuery = pastedLink ? "" : query;
   // Text in the search box searches every work's tasks, not only the list of this path: that list
   // (`everything`, read when the search starts and re-read with each load) is then the one shown,
   // in place of the path's, which stays loaded and is back as soon as the box is emptied. Until
   // the first one arrives the search is over the path's own list.
-  const searchAll = !all && query.trim() !== "";
+  const searchAll = !all && searchQuery.trim() !== "";
   const searchAllRef = useRef(searchAll);
   searchAllRef.current = searchAll;
   const [everything, setEverything] = useState(null);
   const listData = searchAll && everything ? everything : data;
   const listScope = searchAll ? ALL_SCOPE : scope;
-  // The new task modal is open: { space, dir, status, parent }, where the task goes (in a task
-  // folder with `parent`, the task it is a subtask of) and the board column it belongs to.
+  // The new task modal is open: { space, dir, status, parent, files?, text? }, where the task goes (in a task
+  // folder with `parent`, the task it is a subtask of) and the board column it belongs to, with the
+  // files it starts with attached and the text it starts with (a pasted link or file read by Claude).
   const [creating, setCreating] = useState(null);
+  // Files pasted into the search box (the box says their names): enter has Claude read the first
+  // into a new task, which opens with them all attached (see analyzeToTask); typing or esc drops them.
+  const [pasted, setPasted] = useState([]);
+  const [analyzing, setAnalyzing] = useState(false);
   const searchRef = useRef(null);
   const [searchFocused, setSearchFocused] = useState(false);
   const [hitIndex, setHitIndex] = useState(-1); // the work / repository (or the past search) chosen under the search box, -1: none
@@ -597,7 +606,7 @@ export default function Home({ all = false }) {
   const boardStatuses = useMemo(() => BOARD_STATUSES.filter((s) => s !== "aborted" || showAbort), [showAbort]);
 
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
     const keep = (t) =>
       inPeriod(t, monthKey) &&
       (!q || t.title.toLowerCase().includes(q) || t.id.includes(q) || t.from.toLowerCase().includes(q) || t.fromPath.includes(q));
@@ -613,7 +622,7 @@ export default function Home({ all = false }) {
     const kept = filterTasks(tree, keep, drop);
     if (view !== "board") return flattenTasks(kept);
     return boardStatuses.flatMap((s) => kept.filter((t) => boardStatus(t) === s));
-  }, [tree, query, view, showDone, showPending, showAbort, boardStatuses, monthKey]);
+  }, [tree, searchQuery, view, showDone, showPending, showAbort, boardStatuses, monthKey]);
 
   // No row is selected until one is chosen, or when the selected task is not in this list (a new
   // folder, a filter, a deleted task); j (or a wheel notch down) then starts from the first row.
@@ -638,7 +647,7 @@ export default function Home({ all = false }) {
   // what is before it the path that one is under (a work's origin, a repository's "origin/work"),
   // so "/api" is every work and repository named so and "tm/api" those under a "tm".
   const spaceHits = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
     const cut = q.lastIndexOf("/");
     const under = cut < 0 ? null : q.slice(0, cut).replace(/^\/+/, ""); // null: no slash typed
@@ -655,7 +664,7 @@ export default function Home({ all = false }) {
       }
     }
     return hits.slice(0, MAX_SPACE_HITS);
-  }, [query, treeWorks]);
+  }, [searchQuery, treeWorks]);
   const hitsOpen = searchFocused && spaceHits.length > 0;
   const historyShown = searchFocused && historyOpen && !query && searchHistory.length > 0;
   const searchAgain = (text) => {
@@ -675,10 +684,40 @@ export default function Home({ all = false }) {
   }
   const boardPaneOf = (p) => (boardStatuses.includes(p) ? p : boardStatuses[0]);
 
-  // Enter in the search box, or its enter button: the past search or the work / repository chosen
-  // under it, else onto the tasks.
+  // A pasted link (the box holding a URL alone) or pasted files, at enter: Claude Code reads it on the
+  // server (ai/analyze.js) and the new task dialog opens with the text it made (title, short
+  // description, a blank line, the body; a Slack message's URLs), the files attached, in the space
+  // Claude picked by the works' and repositories' descriptions (the folder on the right when it
+  // picked that one; the dialog can move it).
+  async function analyzeToTask() {
+    if (analyzing) return;
+    const files = pasted;
+    const open = canAdd ? space : null;
+    if (!open && !addSpaces.length) return showToast(t("toast.nowhereToAdd"));
+    setAnalyzing(true);
+    showToast(t("toast.analyzing"), null);
+    try {
+      const { text, space: to } = files.length ? await analyzeFile(files[0], open) : await analyzeLink(pastedLink, open);
+      const same = (a, b) => !!a && !!b && a.work === b.work && (a.repository || "") === (b.repository || "");
+      const picked = to && addSpaces.find((sp) => same(sp, to));
+      const target = picked && !same(picked, open) ? { space: picked, dir: "" } : open ? { space: open, dir } : { space: picked || addSpaces[0], dir: "" };
+      hideToast();
+      setQuery("");
+      setPasted([]);
+      searchRef.current?.blur();
+      setCreating({ ...target, status: "todo", parent: null, files, text });
+    } catch (e) {
+      showToast(t("toast.analyzeFailed", { error: e.name === "TimeoutError" ? t("toast.analyzeTimeout") : e.message }), 6000);
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  // Enter in the search box, or its enter button: a pasted link or files made into a task, the past
+  // search or the work / repository chosen under it, else onto the tasks.
   function searchEnter() {
-    if (historyShown && searchHistory[hitIndex]) searchAgain(searchHistory[hitIndex]);
+    if (pasted.length || pastedLink) analyzeToTask();
+    else if (historyShown && searchHistory[hitIndex]) searchAgain(searchHistory[hitIndex]);
     else if (hitsOpen && spaceHits[hitIndex]) openHit(spaceHits[hitIndex]);
     else focusTasks();
   }
@@ -1496,6 +1535,16 @@ export default function Home({ all = false }) {
   // An origin, or a work without a tasks folder of its own, has nowhere to add to.
   const workRoot = (works || []).find((w) => w.work === work)?.root;
   const canAdd = !!space && !loadError && (!!repository || !!workRoot);
+  // Where a new task can go, for the path in the new task editor: each work with a tasks folder of
+  // its own, and each repository.
+  const addSpaces = useMemo(
+    () =>
+      (treeWorks || []).flatMap((w) => [
+        ...(w.root ? [{ origin: w.origin, work: w.work }] : []),
+        ...(w.repositories || []).map((p) => ({ origin: w.origin, work: w.work, repository: p.name })),
+      ]),
+    [treeWorks],
+  );
 
   // Open the new task editor: for a subtask of `parent` (in its folder, in its space), by default
   // the selected task, or, with none selected, for a task in the folder on the right.
@@ -2098,10 +2147,9 @@ export default function Home({ all = false }) {
     } else if (visible.length === 0) {
       // every task here has a status that is not shown: named when it is one status, else "hidden"
       const hidden = [!showDone && "onlyDone", !showPending && "onlyPending", !showAbort && "onlyAbort"].filter(Boolean);
-      empty = (
-        <p className="muted">
-          {query.trim() ? t("home.noMatch", { query }) : t(hidden.length === 1 ? `home.${hidden[0]}` : "home.onlyHidden")}
-        </p>
+      // a search says nothing in the list, found or not; only the statuses hidden are said
+      empty = searchQuery.trim() ? null : (
+        <p className="muted">{t(hidden.length === 1 ? `home.${hidden[0]}` : "home.onlyHidden")}</p>
       );
     }
     content = (
@@ -2149,8 +2197,21 @@ export default function Home({ all = false }) {
             ref={searchRef}
             className={`input ${styles.searchInput}`}
             value={query}
+            readOnly={analyzing}
+            data-pasted={pasted.length > 0}
+            onPaste={(e) => {
+              // files (an image, a file copied in the file manager): kept for enter, the box says their names
+              const files = [...(e.clipboardData?.files || [])];
+              if (!files.length) return;
+              e.preventDefault();
+              setQuery("");
+              setPasted(files);
+              setHistoryOpen(false);
+              setHitIndex(-1);
+            }}
             onChange={(e) => {
               setQuery(e.target.value);
+              setPasted([]);
               setHistoryOpen(false);
               // a path (text with a slash) is after a work or repository: the first one is chosen
               setHitIndex(e.target.value.includes("/") ? 0 : -1);
@@ -2189,6 +2250,7 @@ export default function Home({ all = false }) {
               if (e.key !== "Escape") return;
               // esc empties the box (the list that was open is back) and leaves it
               setQuery("");
+              setPasted([]);
               setHistoryOpen(false);
               setHitIndex(-1);
               e.currentTarget.blur();
@@ -2202,14 +2264,17 @@ export default function Home({ all = false }) {
                 setPane(view === "board" ? status : "tasks");
               }
             }}
-            placeholder={t("header.filter")}
+            placeholder={pasted.length ? t("header.pastedFiles", { names: pasted.map((f) => f.name).join(", ") }) : t("header.filter")}
             aria-label={t("header.filterLabel")}
           />
-          {query && (
+          {(query || pasted.length > 0) && (
             <button
               type="button"
               className={styles.searchClear}
-              onClick={() => setQuery("")}
+              onClick={() => {
+                setQuery("");
+                setPasted([]);
+              }}
               aria-label={t("header.clearFilter")}
             >
               <XIcon />
@@ -2218,6 +2283,7 @@ export default function Home({ all = false }) {
           <button
             type="button"
             className={styles.searchEnter}
+            disabled={analyzing}
             onMouseDown={(e) => e.preventDefault()} // the box keeps the focus, and what is chosen under it
             onClick={searchEnter}
             aria-label={t("header.searchEnter")}
@@ -2684,6 +2750,9 @@ export default function Home({ all = false }) {
         space={creating?.space}
         parent={creating?.parent}
         initialFiles={creating?.files}
+        initialText={creating?.text}
+        spaces={addSpaces}
+        onSpaceChange={(sp) => setCreating((c) => c && { ...c, space: sp, dir: "" })}
         saving={saving}
         keysRef={editorKeys}
         prompt={peekAttachments.prompt}

@@ -57,3 +57,19 @@ export const getSavedRun = (space, rel, folder) => request(`/api/ai/saved/${enco
 
 // Remove that record (for a copy pushed from another machine, there too). { ok: true }.
 export const deleteSavedRun = (space, rel, folder) => request(`/api/ai/saved/${encodeURIComponent(folder)}?${q({ ...sp(space), rel })}`, { method: "DELETE" });
+
+// A link (`url`) or a File pasted into the search box, read by Claude Code on the server into a new
+// task: { text, space }, its text (title, short description, a blank line, the body) and the space
+// picked for it ({ work, repository }, null for none), `space` the one open here (see ai/analyze.js).
+// A Slack link is read as its message, whose URLs are the body. Given up after ANALYZE_WAIT_MS.
+const ANALYZE_WAIT_MS = 5 * 60 * 1000;
+const at = (space) => (space ? { work: space.work, repository: space.repository || "" } : {});
+export const analyzeLink = (url, space) =>
+  request("/api/ai/analyze", { ...json("POST", { url, ...at(space) }), signal: AbortSignal.timeout(ANALYZE_WAIT_MS) });
+export const analyzeFile = (file, space) =>
+  request(`/api/ai/analyze?${q({ name: file.name, ...at(space) })}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+    signal: AbortSignal.timeout(ANALYZE_WAIT_MS),
+  });

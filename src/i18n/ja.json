@@ -37,6 +37,7 @@
     "filterLabel": "タスクを絞り込む",
     "clearFilter": "絞り込みを解除",
     "searchEnter": "決定",
+    "pastedFiles": "貼り付け: {{names}}（Enter でタスク作成）",
     "refresh": "更新",
     "newTask": "新規タスク",
     "newSubtask": "サブタスクを追加",
@@ -73,6 +74,10 @@
   "toast": {
     "folderCreated": "フォルダを作成しました",
     "saving": "保存中...",
+    "analyzing": "Claude で読み込み中...",
+    "analyzeFailed": "読み込めませんでした: {{error}}",
+    "analyzeTimeout": "時間がかかりすぎました",
+    "nowhereToAdd": "タスクを追加できるフォルダがありません",
     "saved": "保存しました",
     "created": "タスクを作成しました",
     "uploading": "アップロード中...",
@@ -135,6 +140,9 @@
   },
   "editor": {
     "newTask": "新規タスク",
+    "where": "タスクの場所",
+    "whereSearch": "検索...",
+    "whereNone": "該当なし",
     "saveHint": "⌘S / Ctrl+S で保存",
     "save": "保存",
     "saveExecute": "保存して実行",

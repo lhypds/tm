@@ -37,6 +37,7 @@
     "filterLabel": "筛选任务",
     "clearFilter": "清除筛选",
     "searchEnter": "确定",
+    "pastedFiles": "已粘贴: {{names}}（回车创建任务）",
     "refresh": "刷新",
     "newTask": "新建任务",
     "newSubtask": "新建子任务",
@@ -73,6 +74,10 @@
   "toast": {
     "folderCreated": "文件夹已创建",
     "saving": "保存中...",
+    "analyzing": "正在用 Claude 读取...",
+    "analyzeFailed": "无法读取: {{error}}",
+    "analyzeTimeout": "耗时太久",
+    "nowhereToAdd": "没有可以添加任务的文件夹",
     "saved": "已保存",
     "created": "任务已创建",
     "uploading": "上传中...",
@@ -135,6 +140,9 @@
   },
   "editor": {
     "newTask": "新建任务",
+    "where": "任务所在位置",
+    "whereSearch": "搜索...",
+    "whereNone": "无匹配",
     "saveHint": "⌘S / Ctrl+S 保存",
     "save": "保存",
     "saveExecute": "保存并执行",

@@ -37,6 +37,7 @@
     "filterLabel": "Filter tasks",
     "clearFilter": "Clear filter",
     "searchEnter": "Enter",
+    "pastedFiles": "Pasted: {{names}} (enter: make a task)",
     "refresh": "Refresh",
     "newTask": "New task",
     "newSubtask": "New subtask",
@@ -73,6 +74,10 @@
   "toast": {
     "folderCreated": "Folder created",
     "saving": "Saving...",
+    "analyzing": "Reading it with Claude...",
+    "analyzeFailed": "Could not read it: {{error}}",
+    "analyzeTimeout": "it took too long",
+    "nowhereToAdd": "No folder to add a task to",
     "saved": "Saved",
     "created": "Task created",
     "uploading": "Uploading...",
@@ -135,6 +140,9 @@
   },
   "editor": {
     "newTask": "New task",
+    "where": "Where the task goes",
+    "whereSearch": "Search...",
+    "whereNone": "No match",
     "saveHint": "⌘S / Ctrl+S saves",
     "save": "Save",
     "saveExecute": "Save & Execute",

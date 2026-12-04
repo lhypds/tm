@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Checkbox, Modal } from "@ui";
 import Attachments from "@components/Attachments";
+import PathPicker from "./PathPicker";
 import { BrainIcon, CodeIcon, FolderIcon, TrashIcon } from "@components/icons";
 import { fileUrl } from "@utils/api";
 import { moveIndex, withKey } from "@utils/keys";
@@ -34,13 +35,14 @@ function HeaderButton({ label, keys, dot, pressed, disabled, onClick, children }
 // The task dialog: a task's task.txt in one text area, the way the terminal opens it in $EDITOR
 // (the first line is the title), for a new task (`task` null: "New task", or with `parent` a
 // subtask of that task, which the title says, followed by the work / repository of `space` it goes
-// into) and for an existing one (`task`: "Task", opened with
+// into, which can be changed to another of `spaces` (onSpaceChange(space))) and for an existing one (`task`: "Task", opened with
 // space or a double click on it). `isOpen` is separate so a closed dialog keeps its last text until it reopens.
 // Nothing is written until it is saved, with the button at the bottom right, which also closes the
 // dialog, or cmd/ctrl+s, which leaves it open (`keep`) and executes nothing (cmd/ctrl+s again, with
 // nothing typed since, closes it):
 // onSave({ text, files, prompt, execute, keep }), `files` the attachments added to a new task (kept until
-// then; it opens with `initialFiles` among them, the files dropped on the list to make it),`prompt` the Prompt area's text, or null while that is hidden (the prompt is left as it is).
+// then; it opens with `initialFiles` among them, the files dropped on the list to make it, and with
+// `initialText` as its text, a pasted link or file read by Claude),`prompt` the Prompt area's text, or null while that is hidden (the prompt is left as it is).
 // The brain beside the title shows the Prompt area under the text, the task's prompt.txt (`prompt`:
 // its saved text, null for none, undefined until read). With a prompt typed there the button reads
 // "Save & Execute" (`execute`): the task is saved and Claude Code runs on it; with it blank or
@@ -80,6 +82,9 @@ export default function TaskEditorModal({
   onPromptOpen,
   files = [],
   initialFiles,
+  initialText,
+  spaces = [],
+  onSpaceChange,
   selectedRel,
   onSelectRel,
   run,
@@ -97,10 +102,37 @@ export default function TaskEditorModal({
   onDeleteFile,
 }) {
   const { t } = useTranslation();
-  // a new task's title says where it goes: its work, and repository when it has one
-  const where = !task && space ? [space.work, space.repository].filter(Boolean).join(" / ") : "";
+  // a new task's title says where it goes: its work, and repository when it has one, smaller; a
+  // new task at the top of a space (not a subtask, which stays under its task) can be moved to
+  // another of `spaces` there, the path underlined, a click listing them (see PathPicker)
+  const pathOf = (sp) => [sp.work, sp.repository].filter(Boolean).join(" / ");
+  const where = !task && space ? pathOf(space) : "";
   const heading = task ? t("panel.heading") : parent ? t("editor.newSubtask", { name: parent.title || parent.id }) : t("editor.newTask");
-  const title = where ? `${heading} · ${where}` : heading;
+  const options = space && !spaces.some((sp) => pathOf(sp) === pathOf(space)) ? [space, ...spaces] : spaces;
+  const canMove = !task && !parent && !!space && !!onSpaceChange && options.length > 1;
+  const title = where ? (
+    <>
+      {heading} ·{" "}
+      {canMove ? (
+        <span className={styles.where}>
+          <PathPicker
+            value={where}
+            options={options.map(pathOf)}
+            onChange={(path) => {
+              const next = options.find((sp) => pathOf(sp) === path);
+              if (next) onSpaceChange(next);
+            }}
+            label={t("editor.where")}
+          />
+        </span>
+      ) : (
+        <span className={styles.where}>{where}</span>
+      )}
+    </>
+  ) : (
+    heading
+  );
+  const titleText = where ? `${heading} · ${where}` : heading;
   const savedText = task?.details ?? "";
   const savedPrompt = (task && savedPromptText) || "";
   const [text, setText] = useState("");
@@ -119,7 +151,7 @@ export default function TaskEditorModal({
   useEffect(() => {
     if (!isOpen) return;
     base.current = { text: savedText, prompt: savedPrompt };
-    setText(savedText);
+    setText(taskKey ? savedText : initialText || savedText);
     setPrompt(savedPrompt);
     setPending(taskKey ? [] : initialFiles || []);
     setAfter("push");
@@ -340,7 +372,7 @@ export default function TaskEditorModal({
           data-selected={chosen === "task"}
           onFocus={() => choose("task")}
           onChange={(e) => setText(e.target.value)}
-          aria-label={title}
+          aria-label={titleText}
         />
 
         {promptOpen && (
