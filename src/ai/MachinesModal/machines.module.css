@@ -1,9 +1,9 @@
 /* The Machines dialog (see MachinesModal): the prompt in the first row, and
    under it two sides filling the rest: the machines on the left, the runs of the one picked on the
    right. Its width is the Modal's (92% of the screen,
-   so that on a phone it keeps clear of the edges), up to 960px, and it is 84% of the screen tall. */
+   so that on a phone it keeps clear of the edges), up to 1280px, and it is 84% of the screen tall. */
 .modal.modal {
-  max-width: 960px;
+  max-width: 1280px;
   height: 84vh;
 }
 
