@@ -133,11 +133,12 @@ function summarizeTool(name, input) {
 
 // A run as the browser sees it; with its transcript when `withItems`.
 // `files` are the task's own files as the run was given them ({ "task.txt": text, "prompt.txt": text
-// | null }), for the run dialog to show while the run is not yet a record.
+// | null }), for the run dialog to show while the run is not yet a record. `machine` is this machine:
+// where the run is, as the runs of the other machines say theirs (ai/remote.js).
 function publicRun(run, withItems = false) {
   const { id, task, cwd, taskDir, command, status, startedAt, endedAt, error, model, sessionId, cost, billed, after, files } = run;
   const pending = run.pending ? { id: run.pending.id, kind: run.pending.kind, i: run.pending.i } : null;
-  return { id, task, cwd, taskDir, command, status, startedAt, endedAt, error, pending, model, sessionId, cost, billed, after, files, ...(withItems ? { items: run.items } : {}) };
+  return { id, machine, task, cwd, taskDir, command, status, startedAt, endedAt, error, pending, model, sessionId, cost, billed, after, files, ...(withItems ? { items: run.items } : {}) };
 }
 
 function listRuns(withItems = false) {

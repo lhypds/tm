@@ -281,7 +281,7 @@
     },
     "machines": {
       "keys": "m",
-      "desc": "open Machines Run (a prompt or a /command on the machines)"
+      "desc": "open Machine runs (every run, and a prompt or a /command on the machines)"
     },
     "command": {
       "keys": ":",
@@ -486,13 +486,9 @@
     "forgetConfirm": "Remove the run of {{when}}?",
     "forgetTitle": "Remove run"
   },
-  "playlist": {
-    "title": "Playlist",
-    "none": "Nothing is running."
-  },
   "machines": {
     "title": "Machines",
-    "runTitle": "Machines Run",
+    "runTitle": "Machine runs",
     "prompt": "What should Claude do on the machine?",
     "promptHint": "A prompt for Claude, or a /command. Enter runs it; ⌘ / ctrl + enter makes a new line.",
     "none": "No machine syncs with this server yet",

@@ -486,10 +486,6 @@
     "forgetConfirm": "{{when}} の実行を削除しますか？",
     "forgetTitle": "実行履歴を削除"
   },
-  "playlist": {
-    "title": "プレイリスト",
-    "none": "実行中のものはありません。"
-  },
   "machines": {
     "title": "マシン",
     "runTitle": "マシン実行",

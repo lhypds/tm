@@ -34,7 +34,6 @@ import {
   BoardIcon,
   CalendarIcon,
   MonitorIcon,
-  PlaylistIcon,
   ScheduleIcon,
   TaskIcon,
 } from "@components/icons";
@@ -46,7 +45,7 @@ import { ALL_MONTHS, inPeriod, taskMonths, monthLabel, previewKind, flattenTasks
 import { groupWorksByOrigin, runName, runId, ambiguousRunNames } from "@utils/works";
 import { copyText } from "@utils/clipboard";
 import { useTaskFiles } from "@components/Attachments";
-import { RunModal, MachinesModal, RunOnModal, PlaylistModal, useRuns, isMachineRun } from "@ai";
+import { RunModal, MachinesModal, RunOnModal, useRuns } from "@ai";
 import { getMachines, analyzeLink, analyzeFile } from "@ai/api";
 import { findHere, getHere, getHereUrl, useHere, isLocalPage } from "@utils/here";
 import { useShortcuts, useWheelSteps, moveIndex, isTyping, modKey, withKey } from "@utils/keys";
@@ -921,13 +920,11 @@ export default function Home({ all = false }) {
     setRunPromptRel(null);
     setLoads((n) => n + 1); // whatever the run left in the task folder (its record, its files) shows now
   };
-  // The Machines dialog, opened from the header: a prompt run on the machines that sync with this
-  // server, on no task (see MachinesModal). A run picked there, or just started, shows in a run
-  // dialog of its own, in front of it (`machineRunId`), under a stand-in for the task it has not.
-  // So does a run picked in the playlist (the header's button beside it: every run still going,
-  // see PlaylistModal), whatever it is on, and the one the new task dialog's Execute starts.
+  // The Machine runs dialog, opened from the header: every run of Claude Code the server has, under
+  // the machine it is on, and a prompt to run on the machines that sync with this server, on no task
+  // (see MachinesModal). The run the new task dialog's Execute starts shows in a run dialog of its
+  // own (`machineRunId`), under a stand-in for the task it has not.
   const [machinesOpen, setMachinesOpen] = useState(false);
-  const [playlistOpen, setPlaylistOpen] = useState(false);
   const here = useHere(); // the machine this browser is on, "" until found: named at the right end of the status bar
   const [machineRunId, setMachineRunId] = useState(null);
   const [machineRunFile, setMachineRunFile] = useState(null); // its prompt, previewed from that dialog
@@ -936,7 +933,7 @@ export default function Home({ all = false }) {
     () => (machineRun ? { key: machineRun.task.key, title: machineRun.task.title, rel: "", space: null } : null),
     [machineRun?.task.key, machineRun?.task.title], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const machinesBusy = Object.values(ai.runs).some((r) => isMachineRun(r) && r.machine && isGoing(r)); // a dot on the header's button meanwhile
+  const machinesBusy = ai.going.length > 0; // a run is going, whatever it is on: a dot on the header's button meanwhile
   const closeMachineRun = () => {
     setMachineRunId(null);
     setMachineRunFile(null);
@@ -1328,7 +1325,7 @@ export default function Home({ all = false }) {
 
   // The new task dialog's Execute: Claude Code runs with the prompt in the folder the task would
   // have been in, on no task (the text typed, when there is one, is its context), and none is
-  // created. The dialog closes and the run shows, as one picked in the playlist does.
+  // created. The dialog closes and the run shows, in a run dialog of its own.
   async function executeOnly({ text, prompt, after }) {
     const inSpace = creating.space;
     setSaving(true);
@@ -1660,7 +1657,7 @@ export default function Home({ all = false }) {
       if (e.defaultPrevented || e.repeat || (e.code !== "KeyC" && e.key.toLowerCase() !== "c")) return;
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || isTyping(e)) return;
       if (!selected || window.getSelection?.()?.toString()) return;
-      if (creating || confirm || removingFile || configOpen || editingWork || editingOrigin || adding || editingRepository || spacePeekEntry || analysisOpen || machinesOpen || playlistOpen || machineRunId || pickRun || runKey !== null || command !== null) return;
+      if (creating || confirm || removingFile || configOpen || editingWork || editingOrigin || adding || editingRepository || spacePeekEntry || analysisOpen || machinesOpen || machineRunId || pickRun || runKey !== null || command !== null) return;
       e.preventDefault();
       const id = runId(selected);
       copyText(id).then((ok) => {
@@ -1734,7 +1731,6 @@ export default function Home({ all = false }) {
       editingRepository ||
       analysisOpen ||
       machinesOpen ||
-      playlistOpen ||
       machineRunId ||
       command !== null
     )
@@ -1876,7 +1872,7 @@ export default function Home({ all = false }) {
       searchRef.current?.focus();
       return true;
     }
-    // r reads the page again and m opens the Machines Run dialog, as the header's buttons do
+    // r reads the page again and m opens the Machine runs dialog, as the header's buttons do
     if (name === "r") {
       refresh();
       return true;
@@ -1894,7 +1890,7 @@ export default function Home({ all = false }) {
     }
     // g shows the selected task's prompt in the panel with the keyboard on it (not edited: enter
     // puts the caret in it), and hides it again (cmd/ctrl+enter in the prompt saves and runs it,
-    // see TaskPanel; m opens Machines Run here)
+    // see TaskPanel; m opens Machine runs here)
     if (name === "g" || name === "G") {
       if (promptOpen) showPrompt(false); // again: hidden
       else if (selected) {
@@ -2403,19 +2399,6 @@ export default function Home({ all = false }) {
           >
             <MonitorIcon />
           </button>
-          <button
-            type="button"
-            className="btn"
-            data-dot={ai.going.length > 0}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              setPlaylistOpen(true);
-            }}
-            title={t("playlist.title")}
-            aria-label={t("playlist.title")}
-          >
-            <PlaylistIcon />
-          </button>
           <div className={styles.account}>
             <LanguageSwitcher />
             <UserMenu />
@@ -2797,7 +2780,7 @@ export default function Home({ all = false }) {
       {/* which machine a task runs on, asked by the run button when two sync its folder */}
       <RunOnModal machines={pickRun ? pickRun.machines : null} index={pickRun?.index} onIndex={(index) => setPickRun((p) => p && { ...p, index })} onMove={movePick} onPick={confirmPick} onClose={cancelPick} />
 
-      {/* the machines, and a prompt to run on them; a run of theirs in its own dialog, in front */}
+      {/* the machines, what runs on them (every run, on a task or not), and a prompt to run on them */}
       <MachinesModal
         isOpen={machinesOpen}
         runs={ai.runs}
@@ -2811,17 +2794,7 @@ export default function Home({ all = false }) {
           closeMachineRun();
         }}
       />
-      {/* the runs still going; one picked shows in the run dialog under it, in front */}
-      <PlaylistModal
-        isOpen={playlistOpen}
-        runs={ai.going}
-        onOpenRun={(r) => setMachineRunId(r.id)}
-        onStop={ai.stop}
-        onClose={() => {
-          setPlaylistOpen(false);
-          closeMachineRun();
-        }}
-      />
+      {/* a run on no task (the new task dialog's Execute), in a dialog of its own */}
       <RunModal
         task={machineRunTask}
         run={machineRun}

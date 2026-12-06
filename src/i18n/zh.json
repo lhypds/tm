@@ -486,10 +486,6 @@
     "forgetConfirm": "删除 {{when}} 的运行记录？",
     "forgetTitle": "删除运行记录"
   },
-  "playlist": {
-    "title": "播放列表",
-    "none": "没有正在执行的任务。"
-  },
   "machines": {
     "title": "机器",
     "runTitle": "机器运行",

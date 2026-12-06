@@ -5,9 +5,9 @@ import * as api from "./api";
 // Whether a run is still going: running, or queued on its machine.
 export const isGoing = (r) => !!r && (r.status === "running" || r.status === "queued");
 
-// Whether a run is one of the Machines dialog's: a prompt run on a machine itself, on no task and in
-// no space (ai/session.js startPrompt: `task.free` with no work). A prompt run in a space, on no task
-// either (the new task dialog's Execute), has a work, and is not.
+// Whether a run is a prompt run on a machine itself, on no task and in no space (the Machine runs
+// dialog's prompt; ai/session.js startPrompt: `task.free` with no work). A prompt run in a space, on
+// no task either (the new task dialog's Execute), has a work, and is not.
 export const isMachineRun = (r) => !!r?.task?.free && !r.task.work;
 
 // The runs of Claude Code (see ai/session.js), followed live over the server's event stream for as
@@ -20,8 +20,8 @@ export const isMachineRun = (r) => !!r?.task?.free && !r.task.work;
 // startIn(space, { prompt, text, after }) one in a space, on no task either (the new task dialog's Execute).
 // `commands` is the tm commands given to the machines (the Machines dialog's "/restart"), by id:
 // { id, machine, command, startedAt, text, done, code }, `text` what the command printed so far.
-// `going` is the runs still going (running or queued) that are not the Machines dialog's, oldest
-// first, for the header's playlist (the Machines dialog lists its own, see isMachineRun).
+// `going` is the runs still going (running or queued), oldest first: the header's Machine runs
+// button has a dot while there is one (the dialog lists every run, under its machine).
 // onAsk(run) is called when a run gets a question for the user, whatever task is shown; onEnd(run)
 // when a run seen going here is over (done, failed or stopped; not for one found over already).
 export default function useRuns({ onAsk, onEnd } = {}) {
@@ -166,7 +166,7 @@ export default function useRuns({ onAsk, onEnd } = {}) {
   const goingRuns = useMemo(
     () =>
       Object.values(runs)
-        .filter((r) => isGoing(r) && !isMachineRun(r))
+        .filter(isGoing)
         .sort((a, b) => a.startedAt - b.startedAt),
     [runs],
   );

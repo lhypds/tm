@@ -8,7 +8,7 @@ import { formatDateTime } from "@utils/task";
 import { useHere, findHere } from "@utils/here";
 import * as api from "../api";
 import { duration } from "../duration";
-import { isGoing, isMachineRun } from "../useRuns";
+import { isGoing } from "../useRuns";
 import { RunItems } from "../RunModal/RunModal";
 import styles from "./machines.module.css";
 
@@ -33,8 +33,8 @@ function readPicked() {
   }
 }
 
-// The machines Claude Code can be run on from here, opened from the header: the prompt in the first
-// row, and under it two sides.
+// The machines and what Claude Code runs on them, opened from the header ("Machine runs"): the prompt
+// in the first row, and under it two sides.
 //
 // The prompt: enter runs it (⌘ / ctrl + enter, or shift + enter, makes a new line; there is no run
 // button), which starts Claude Code with it on every machine ticked (onRun(machine, prompt),
@@ -50,13 +50,16 @@ function readPicked() {
 // every few seconds while open), each with its dot, a tick to run on it once its taskmgrd is
 // connected (for a prompt it has to run Claude Code too, AI_RUNNER=1 there: a machine that does not
 // takes the / commands only), and at the right end of its row "running" while something of it goes,
-// or that it waits for an answer. Under each machine, as its sub items, everything run on it from
-// this dialog that the server has, newest first, one a row: the runs of Claude (`runs` is every run
-// the server has, by id, see useRuns; the ones of this dialog are those on no task and in no space,
-// see isMachineRun), named `❯ <the prompt's first line>`, and the tm commands (`commands`, by id,
-// with what each printed so far), named `$ tm restart`. One still going has a mark at its right
-// end, one that failed is red; when it was run is at the right end of its row, and how it went is in
-// its tip.
+// or that it waits for an answer. Under each machine, as its sub items, everything run on it that
+// the server has, newest first, one a row: the runs of Claude (`runs` is every run the server has, by
+// id, see useRuns: the prompts of this dialog, the runs on a task and those in a space, from the new
+// task dialog's Execute, each under the machine it is on, its `machine`), named `❯ <the task's title,
+// or the prompt's first line>`, and the tm commands (`commands`, by id, with what each printed so
+// far), named `$ tm restart`. One still going has a mark at its right end, one that failed is red;
+// when it was run is at the right end of its row, and how it went is in its tip, after the work and
+// repository of a run that is in one. A machine that has runs but does not sync with this server
+// (the server itself, whose own tasks run on it) has a row too, after the others: its name only,
+// with no dot and nothing to tick.
 //
 // On the right the machine picked, in two rows: the folder the run shown works in there (its `cwd`;
 // the machine's name while no run of Claude is shown), and under it the command line Claude Code was
@@ -145,11 +148,11 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
     }
   };
 
-  // The runs started from here still going, newest first, by machine.
+  // The runs still going, newest first, by machine.
   const runsOf = useMemo(() => {
     const by = {};
     for (const r of Object.values(runs || {})) {
-      if (!isMachineRun(r) || !r.machine || !isGoing(r)) continue;
+      if (!r.machine || !isGoing(r)) continue;
       (by[r.machine] ||= []).push(r);
     }
     for (const list of Object.values(by)) list.sort((a, b) => b.startedAt - a.startedAt);
@@ -217,7 +220,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
     const by = {};
     const add = (x) => x.machine && (by[x.machine] ||= []).push(x);
     for (const r of Object.values(runs || {})) {
-      if (isMachineRun(r)) add({ kind: "run", key: r.id, machine: r.machine, at: r.startedAt, run: r });
+      add({ kind: "run", key: r.id, machine: r.machine, at: r.startedAt, run: r });
     }
     for (const c of Object.values(commands || {})) {
       add({ kind: "command", key: c.id, machine: c.machine, at: c.startedAt, command: `tm ${c.command}`, c });
@@ -229,7 +232,17 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
   // The machine picked in the list (a click on its row, or on one of its sub items), and the one thing
   // run on it that the right side shows: the sub item clicked, else the last one run. The first
   // machine until one is picked, or when the one picked is gone.
-  const sel = (machines || []).find((m) => m.name === selected?.machine) || (machines || [])[0] || null;
+  // The rows of the list: the machines, then those something ran on that are not among them (`own`:
+  // the server itself), by name.
+  const rows = useMemo(() => {
+    if (!machines) return null;
+    const known = new Set(machines.map((m) => m.name));
+    const others = Object.keys(feeds)
+      .filter((name) => !known.has(name))
+      .sort((a, b) => a.localeCompare(b));
+    return [...machines, ...others.map((name) => ({ name, own: true }))];
+  }, [machines, feeds]);
+  const sel = (rows || []).find((m) => m.name === selected?.machine) || (rows || [])[0] || null;
   const selName = sel ? sel.name : null;
   const selFeed = (selName && feeds[selName]) || [];
   const shown = selFeed.find((x) => x.key === selected?.key) || selFeed[0] || null;
@@ -265,7 +278,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
   const runTone = (r) => (r.pending ? "warn" : isGoing(r) || r.status === "stopped" ? "muted" : r.status === "done" ? "ok" : "bad");
   // One thing run: what it is called, how it goes (said, and in which colour), and whether it still goes.
   const about = (x) => {
-    if (x.kind === "run") return { label: `❯ ${x.run.task.title}`, text: stateOf(x.run), tone: runTone(x.run), going: isGoing(x.run) };
+    if (x.kind === "run") {
+      const where = [x.run.task.work, x.run.task.repository].filter(Boolean).join("/"); // "" for a prompt of this dialog
+      return { label: `❯ ${x.run.task.title}`, where, text: stateOf(x.run), tone: runTone(x.run), going: isGoing(x.run) };
+    }
     if (x.kind === "refused") return { label: `$ ${x.command}`, text: x.error, tone: "bad", going: false };
     return { label: `$ ${x.command}`, ...commandState(x.c), going: !x.c.done };
   };
@@ -363,24 +379,24 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
           {error && <div className={styles.error}>{error}</div>}
           {machines === null && !error && <div className="muted">{t("common.loading")}</div>}
 
-          {machines && (
+          {rows && (
             <div className={styles.panes}>
               <ul className={styles.machines}>
-                {machines.length === 0 && <li className={`muted ${styles.hint}`}>{t("machines.none")}</li>}
-                {machines.map((m) => (
+                {rows.length === 0 && <li className={`muted ${styles.hint}`}>{t("machines.none")}</li>}
+                {rows.map((m) => (
                   <li key={m.name}>
                     <div className={styles.machine} data-ready={!!m.linked} data-selected={m.name === selName} onClick={() => show(m.name, null)}>
                       <Checkbox checked={isPicked(m)} disabled={!m.linked} onChange={(on) => toggle(m, on)}>
                         <span className={styles.name}>{m.name}</span>
                       </Checkbox>
-                      <MachineDot machine={m} />
+                      {!m.own && <MachineDot machine={m} />}
                       {m.name === here && <span className={`muted ${styles.note}`}>{t("machines.here")}</span>}
                       {busyOf(m.name) && (
                         <span className={`muted ${styles.busy}`} data-pending={!!busyOf(m.name).pending}>
                           {busyOf(m.name).text}
                         </span>
                       )}
-                      {!m.linked && !m.online && (
+                      {!m.own && !m.linked && !m.online && (
                         <button
                           type="button"
                           className={styles.forget}
@@ -405,7 +421,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
                           data-selected={x === shown}
                           data-tone={a.tone}
                           onClick={() => show(m.name, x.key)}
-                          title={`${formatDateTime(x.at)} · ${a.text}`}
+                          title={[a.where, formatDateTime(x.at), a.text].filter(Boolean).join(" · ")}
                         >
                           <span className={styles.subLabel}>{a.label}</span>
                           {a.going && <span className={styles.subMark} aria-hidden="true" />}
