@@ -88,11 +88,16 @@
   word-break: break-word;
 }
 
-/* What the user typed to go on with the run. */
+/* What the user typed to go on with the run, and under it the names of the files given with it. */
 .user {
   font-weight: 600;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.userFiles {
+  font-weight: normal;
+  color: var(--muted);
 }
 
 /* What Claude is at, under the transcript (see Working): the glyph turns in a box of its own, so the

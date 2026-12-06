@@ -33,7 +33,11 @@
 // A run that is over can be gone on with (continueRun): what is typed under it in the browser is the
 // next message of its conversation, Claude Code started again on the same session (--resume). The
 // run is running again, its transcript grows on after the message (an item of its own, `user`), and
-// its record in the task folder is written anew once it is over again.
+// its record in the task folder is written anew once it is over again. Each such turn is a run under
+// the run, with a folder of its own in the run's (ai/record.js beginTurn): the run's record in the
+// task folder, or, for a run on no task, the folder the run is kept in (ai/store.js). What was typed
+// is there, the files dropped with it (claude is told where they are, to read them), and, once the
+// turn is over, its part of the transcript.
 //
 // The command line Claude Code is started with (its binary, as the SDK finds it, and the arguments the
 // SDK gives it; the prompt goes over stdin, so it is not in it) is the run's `command`, for the
@@ -108,6 +112,7 @@ function restore() {
       text: null,
       done: null,
       over: null,
+      turn: null,
       stderr: ''
     };
     if (was === 'running') {
@@ -243,22 +248,39 @@ const taskKey = (t) => `${t.work}/${t.repository || ''}/${t.rel}`;
 // { work, repository, rel } as the task APIs name the task. 409 while the task has a run going.
 // `id` names the run when the caller has a name for it already (a run asked for by another tm server,
 // see ai/runner.js); else one is made up. `after` is what Claude is told to do with its changes once
-// the work is done ("push" or "pr", see ai/task.js), or nothing.
-function startRun({ space, taskDir, taskRef, id = null, after = null }) {
+// the work is done ("push" or "pr", see ai/task.js), or nothing. `files` ([{ name, data: Buffer }])
+// are the files given with the run, dropped under the task's prompt: the run's record folder is made
+// at once, with them in it (ai/record.js beginRun), and claude is told where they are, to read them.
+function startRun({ space, taskDir, taskRef, id = null, after = null, files = [] }) {
   const key = taskKey(taskRef);
   for (const r of runs.values()) {
     if (r.status === 'running' && r.key === key) throw httpError(409, 'Claude Code is already running on this task.');
   }
   if (id && runs.has(id)) throw httpError(409, `There is a run ${id} already.`);
+  const given = (Array.isArray(files) ? files : []).filter(f => f && typeof f.name === 'string' && Buffer.isBuffer(f.data));
   let d;
   try {
     d = describeRun(space, taskDir, after);
   } catch (e) {
     throw httpError(400, e.message);
   }
+  const startedAt = Date.now();
+  let folder = null;
+  if (given.length) {
+    let rec;
+    try {
+      rec = record.beginRun(taskDir, startedAt, given);
+    } catch (e) {
+      throw httpError(500, `Cannot write the files given with this run: ${e.message}`);
+    }
+    folder = rec.folder;
+    d = describeRun(space, taskDir, after, rec.files.map(f => path.join(rec.dir, f)));
+  }
   return begin({
     id: id || newId(),
     key,
+    startedAt,
+    folder,            // its record, there already when files were given with the run
     task: { ...taskRef, id: d.task.id, title: d.title, key },
     cwd: d.cwd,
     taskDir,
@@ -301,7 +323,7 @@ function begin(init) {
     command: null,     // the command line claude was started with, once it is (see spawnClaude)
     stderr: '',        // the end of what claude wrote to stderr
     status: 'running',
-    startedAt: Date.now(),
+    startedAt: init.startedAt || Date.now(),
     endedAt: null,
     error: null,
     items: [],
@@ -310,11 +332,12 @@ function begin(init) {
     sessionId: null,
     cost: null,        // what the run's tokens would cost at API prices, from the result: an estimate
     billed: false,     // whether that is paid: Claude Code used with an API key, not a claude.ai login
-    folder: null,      // its record in the task folder, once written: written anew when the run is gone on with
+    folder: init.folder || null,  // its record in the task folder, once written (from the start when files were given with the run): written anew when the run is gone on with
     abort: new AbortController(),
     text: null,        // the index of the text item being streamed, while one is
     done: null,        // resolves the input stream, which ends the session, when the run is over
-    over: null         // settles once the claude of the last turn is gone (see continueRun)
+    over: null,        // settles once the claude of the last turn is gone (see continueRun)
+    turn: null         // { dir, from, startedAt, input } while a turn it was gone on with goes: its folder, and where its items begin
   };
   runs.set(run.id, run);
   prune();
@@ -336,11 +359,21 @@ function end(run, status, error = null) {
   log(run, `end: ${status}${error ? ` (${error})` : ''}`);
   if (run.taskDir) {
     try {
-      const { files, ...pub } = publicRun(run, true);  // the files go beside run.json, not in it
-      run.folder = record.saveRun(run.taskDir, { ...pub, input: run.input, machine }, files, run.folder);
+      saveRecord(run);
       log(run, `recorded in ${run.folder}`);
     } catch (e) {
       log(run, `cannot record the run: ${e.message}`);
+    }
+  }
+  if (run.turn) {
+    // the turn the run was gone on with: its part of the transcript, into its own folder
+    const { dir, from, startedAt, input } = run.turn;
+    run.turn = null;
+    try {
+      const { files, ...pub } = publicRun(run, false);
+      record.saveTurn(dir, { ...pub, startedAt, input, machine, items: run.items.slice(from) });
+    } catch (e) {
+      log(run, `cannot record the turn: ${e.message}`);
     }
   }
   emit('run', publicRun(run));
@@ -366,27 +399,57 @@ function spawnClaude(run) {
   };
 }
 
+// Write the run into its task folder (ai/record.js saveRun): anew, when it has a record already.
+function saveRecord(run) {
+  const { files, ...pub } = publicRun(run, true);  // the files go beside run.json, not in it
+  run.folder = record.saveRun(run.taskDir, { ...pub, input: run.input, machine }, files, run.folder);
+}
+
+// The run's own folder, where its turns are put: its record in the task folder (written first, when
+// it has none yet), or, for a run on no task, the folder it is kept in (a temporary one when the runs
+// are not kept on disk).
+function runDir(run) {
+  if (run.taskDir) {
+    if (!run.folder) saveRecord(run);
+    return path.join(run.taskDir, run.folder);
+  }
+  return store ? store.dirOf(run.id) : path.join(os.tmpdir(), `tm-run-${run.id}`);
+}
+
 // Go on with a run that is over: `prompt` is the next message of its conversation, for Claude Code
-// started again on the run's session. The run is running again, as when it began. 409 while it still
+// started again on the run's session, and `files` ([{ name, data: Buffer }]) what was dropped with
+// it. The turn has a folder of its own in the run's (see runDir), with the prompt and the files as
+// they are; claude is told where the files are. The run is running again, as when it began. 409 while it still
 // goes, when it has no session (it failed before it had one), or while its task has another run going.
-function continueRun(id, prompt) {
+function continueRun(id, prompt, files = []) {
   const run = getRun(id);
-  const text = String(prompt || '').trim();
-  if (!text) throw httpError(400, 'Missing prompt.');
+  const given = (Array.isArray(files) ? files : []).filter(f => f && typeof f.name === 'string' && Buffer.isBuffer(f.data));
+  const typed = String(prompt || '').trim();
+  if (!typed && !given.length) throw httpError(400, 'Missing prompt.');
   if (run.status === 'running') throw httpError(409, 'This run is still going.');
   if (!run.sessionId) throw httpError(409, 'This run has no conversation to go on with.');
   for (const r of runs.values()) {
     if (r !== run && r.status === 'running' && r.key === run.key) throw httpError(409, 'Claude Code is already running on this task.');
   }
+  let turn;
+  try {
+    turn = record.beginTurn(runDir(run), Date.now(), typed, given);
+  } catch (e) {
+    throw httpError(500, `Cannot make the folder of this turn: ${e.message}`);
+  }
+  // what claude is given: what was typed, then where the files are
+  const paths = turn.files.map(f => path.join(turn.dir, f));
+  const text = [typed, paths.length ? `Attached files (read them):\n${paths.map(p => `- ${p}`).join('\n')}` : ''].filter(Boolean).join('\n\n');
   run.status = 'running';
   run.endedAt = null;
   run.error = null;
   run.abort = new AbortController();
   run.text = null;
   run.stderr = '';
-  addItem(run, { type: 'user', text });
+  run.turn = { dir: turn.dir, from: run.items.length, startedAt: Date.now(), input: text };
+  addItem(run, { type: 'user', text: typed, files: turn.files, folder: turn.folder });
   emit('run', publicRun(run));
-  log(run, `continue: session ${run.sessionId}`);
+  log(run, `continue: session ${run.sessionId} (${turn.dir}${turn.files.length ? `: ${turn.files.join(', ')}` : ''})`);
   // Once the claude of the turn before is gone (it ends a moment after its result, and would end
   // this turn with itself otherwise); not at all when the run was stopped meanwhile.
   const abort = run.abort;
@@ -430,7 +493,8 @@ async function loop(run, prompt, resume = null) {
     options: {
       cwd: run.cwd,
       ...(resume ? { resume } : {}),
-      additionalDirectories: !run.taskDir || samePath(run.cwd, run.taskDir) ? [] : [run.taskDir],
+      // the task folder, and for a turn of a run on no task its own folder, where the files given with it are
+      additionalDirectories: [run.taskDir, run.turn && !run.taskDir ? run.turn.dir : null].filter(d => d && !samePath(run.cwd, d)),
       permissionMode: mode,
       ...(mode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
       extraArgs: { chrome: null },

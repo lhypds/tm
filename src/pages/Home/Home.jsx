@@ -831,6 +831,9 @@ export default function Home({ all = false }) {
   // The records are the selected task's: the dialog shows them for that task only.
   const savedRuns = runTask && runTask.key === selected?.key ? attachments.runs : [];
   const [starting, setStarting] = useState(false); // a run asked for and not answered yet: the dialog says so, rather than showing the task's last run
+  // The Files dropped under a task's prompt, by the task's key, until its next run starts: they are
+  // given with that run (written into its record folder, .claude_<time>, for Claude to read).
+  const [promptFiles, setPromptFiles] = useState({});
   const isGoing = (run) => !!run && (run.status === "running" || run.status === "queued");
   const showRun = (task, folder) => {
     setRunKey(task.key);
@@ -841,13 +844,22 @@ export default function Home({ all = false }) {
   };
   // A run starts, with what to do after the work as the checkboxes under the prompt say (`after`:
   // a new task's own, see saveEditor), on `machine` when the task's folder is synced by two;
-  // refused (the machine not connected, say), the dialog closes again.
+  // refused (the machine not connected, say), the dialog closes again. The files dropped under the
+  // task's prompt go with the run, and are let go once it has started.
   const startRun = async (task, machine = null, after = runAfter) => {
     showRun(task, null);
     setStarting(true);
-    const ok = await ai.start(task, after, machine);
+    const files = promptFiles[task.key] || [];
+    const ok = await ai.start(task, after, machine, files);
     setStarting(false);
-    if (!ok) closeRun();
+    if (!ok) return closeRun();
+    if (files.length) {
+      setPromptFiles((all) => {
+        const rest = { ...all };
+        delete rest[task.key];
+        return rest;
+      });
+    }
   };
   // Pressed on a task whose folder two machines sync, the run button opens the run's dialog and, in
   // front of it, asks which one runs the task (`pickRun`: the task, the machines, and the one of them
@@ -2575,6 +2587,8 @@ export default function Home({ all = false }) {
               run={selectedRun}
               noRunner={noRunner}
               onRun={openRun}
+              promptFiles={selected ? promptFiles[selected.key] : undefined}
+              onPromptFiles={(list) => selected && setPromptFiles((all) => ({ ...all, [selected.key]: list }))}
               after={runAfter}
               onAfter={setRunAfter}
               selectedRun={pickedRun}

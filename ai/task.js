@@ -217,8 +217,10 @@ function afterOf(after) {
 
 // The first prompt for claude: what to do, the task text, the prompt text, where the files are, and
 // what to do with the changes after (`after`: a key of AFTER, or null). A blank prompt.txt (the web UI
-// makes one as the prompt is opened) counts as none: the task text is what to do.
-function buildPrompt(space, task, prompt, taskDir, cwd, after = null) {
+// makes one as the prompt is opened) counts as none: the task text is what to do. `attached` are the
+// paths of the files given with the run (dropped under the prompt in the web UI, see ai/record.js
+// beginRun), which claude is told to read.
+function buildPrompt(space, task, prompt, taskDir, cwd, after = null, attached = []) {
   if (prompt !== null && !trimBlank(prompt)) prompt = null;
   const where = space.repository
     ? `repository "${space.repository}" of work "${space.work}"`
@@ -248,6 +250,12 @@ function buildPrompt(space, task, prompt, taskDir, cwd, after = null) {
     }
   } else {
     out.push('It has no other files.');
+  }
+  if (attached.length) {
+    out.push('');
+    out.push('## Attached files');
+    out.push('Given with the prompt (read them):');
+    for (const f of attached) out.push(`- ${f}`);
   }
   if (!samePath(cwd, taskDir)) {
     out.push('');
@@ -286,13 +294,14 @@ function titleOf(task, taskDir) {
 
 // Everything a run of Claude Code on the task in taskDir starts from: { task, title, prompt, cwd,
 // after, text }, `prompt` the prompt.txt text (null without one), `after` the step asked for once the
-// work is done (a key of AFTER, or null) and `text` the first prompt for claude.
-function describeRun(space, taskDir, after = null) {
+// work is done (a key of AFTER, or null) and `text` the first prompt for claude. `attached` as in
+// buildPrompt.
+function describeRun(space, taskDir, after = null, attached = []) {
   const task = readTaskDir(taskDir);
   const prompt = readPrompt(taskDir);
   const cwd = cwdOf(space, taskDir);
   after = afterOf(after);
-  return { task, title: titleOf(task, taskDir), prompt, cwd, after, text: buildPrompt(space, task, prompt, taskDir, cwd, after) };
+  return { task, title: titleOf(task, taskDir), prompt, cwd, after, text: buildPrompt(space, task, prompt, taskDir, cwd, after, attached) };
 }
 
 module.exports = {

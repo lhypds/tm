@@ -122,7 +122,8 @@
     "prompt": "Prompt",
     "showPrompt": "Show the prompt (prompt.txt)",
     "hidePrompt": "Hide the prompt",
-    "dropFiles": "Drop files to attach them to this task"
+    "dropFiles": "Drop files to attach them to this task",
+    "dropPromptFiles": "Drop files to give them to Claude with the prompt"
   },
   "attach": {
     "expand": "Expand {{name}}",
@@ -495,7 +496,8 @@
     "output": "Result",
     "outputHint": "What a / command prints on the machines shows here.",
     "continue": "Continue the conversation",
-    "continueHint": "Continue this conversation. Enter sends; ⌘ / ctrl + enter makes a new line.",
+    "continueHint": "Continue this conversation. Enter sends; ⌘ / ctrl + enter makes a new line. Drop files or images here to give them with it.",
+    "removeFile": "Take {{name}} back",
     "commandDone": "done",
     "commandFailed": "failed (exit {{code}})",
     "commandLost": "no more output",

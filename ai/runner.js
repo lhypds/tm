@@ -16,7 +16,8 @@
 // A run command carries the task's text files as the server has them (task.txt, prompt.txt): they are
 // written here first when they differ, since a prompt typed in the server's web UI is only in its copy
 // until then (the push that follows sends them back, so nothing is lost; a file the server has not is
-// left as it is here). A task the server has at a path this machine has not is looked for by its id
+// left as it is here). The files given with the run (`given`, dropped under the prompt in the server's
+// web UI) come in the command too, and go into the run's record folder here. A task the server has at a path this machine has not is looked for by its id
 // (it may be in another status folder here) and, when it is nowhere here, made at that path.
 //
 // The connection is kept by every taskmgrd, with AI_RUNNER=1 or not (`ai`): without it the commands
@@ -264,7 +265,8 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
           const { space, taskDir, made } = locate(cmd);
           if (cmd.window === false && cmd.run) noWindow.add(String(cmd.run));
           const written = writeFiles(taskDir, cmd.files);
-          const run = session.startRun({ id: String(cmd.run || '') || null, space, taskDir, taskRef: { work: space.work, repository: space.repository, rel: String(cmd.rel || '') }, after: afterOf(cmd.after) });
+          const given = (Array.isArray(cmd.given) ? cmd.given : []).map(f => ({ name: String(f?.name || ''), data: Buffer.from(String(f?.data || ''), 'base64') }));
+          const run = session.startRun({ id: String(cmd.run || '') || null, space, taskDir, taskRef: { work: space.work, repository: space.repository, rel: String(cmd.rel || '') }, after: afterOf(cmd.after), files: given });
           log(`runner: run ${run.id}: ${run.task.id} ${run.task.title} in ${run.cwd}${made ? ' (task made here)' : ''}${written.length ? ` (${written.join(', ')} written)` : ''}`);
           break;
         }
@@ -277,7 +279,7 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
           break;
         }
         case 'continue':
-          session.continueRun(String(cmd.run || ''), cmd.prompt);
+          session.continueRun(String(cmd.run || ''), cmd.prompt, (Array.isArray(cmd.files) ? cmd.files : []).map(f => ({ name: String(f?.name || ''), data: Buffer.from(String(f?.data || ''), 'base64') })));
           log(`runner: run ${cmd.run} gone on with`);
           break;
         case 'answer':

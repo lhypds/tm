@@ -16,9 +16,19 @@ export const runEventsUrl = "/api/ai/events";
 // while the task has a run going). `after` is what Claude is told to do with its changes once the
 // work is done: "push" (commit and push), "pr" (a new branch, a commit and a pull request) or null.
 // `machine` names the one of the folder's machines to run on, when it is synced by two (asked of the user then, see RunOnModal; null: the
-// server picks, one whose runner is connected).
-export const startRun = (space, rel, after = null, machine = null) =>
-  request("/api/ai/run", json("POST", { ...sp(space), rel, ...(after ? { after } : {}), ...(machine ? { machine } : {}), ...here() }));
+// server picks, one whose runner is connected). `files` are the keys of the files given with the run
+// (see uploadPromptFile), which go into the run's record folder, for Claude to read.
+export const startRun = (space, rel, after = null, machine = null, files = []) =>
+  request("/api/ai/run", json("POST", { ...sp(space), rel, ...(after ? { after } : {}), ...(machine ? { machine } : {}), ...(files.length ? { files } : {}), ...here() }));
+
+// Send a File to give with a run about to be started (dropped under the task's prompt): { key, name,
+// size }, `key` naming it to startRun. The server holds it until then.
+export const uploadPromptFile = (file) =>
+  request(`/api/ai/file?${q({ name: file.name || "file" })}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+  });
 
 // Start Claude Code in the space with `prompt`, on no task and making none (the new task dialog's
 // Execute): where a task of the space would run. `text` is the task text typed there, given to Claude
@@ -50,9 +60,19 @@ export const runMachineCommand = (machine, command) => request("/api/ai/machine/
 // { answers: { "<question>": "<answer>" } } for a question. { run }.
 export const answerRun = (id, pending, body) => request(`/api/ai/runs/${encodeURIComponent(id)}/answer`, json("POST", { pending, ...body }));
 
-// Go on with a run that is over: `prompt` is the next message of its conversation. { run } (409
-// while it still goes, or when its machine is not connected).
-export const continueRun = (id, prompt) => request(`/api/ai/runs/${encodeURIComponent(id)}/continue`, json("POST", { prompt }));
+// Go on with a run that is over: `prompt` is the next message of its conversation, `files` the keys
+// of the files given with it (see uploadRunFile). { run } (409 while it still goes, or when its
+// machine is not connected).
+export const continueRun = (id, prompt, files = []) => request(`/api/ai/runs/${encodeURIComponent(id)}/continue`, json("POST", { prompt, files }));
+
+// Send a File to give with the next message of that run: { key, name, size }, `key` naming it to
+// continueRun. The server holds it until then; it is written into the turn's folder on the run's machine.
+export const uploadRunFile = (id, file) =>
+  request(`/api/ai/runs/${encodeURIComponent(id)}/file?${q({ name: file.name || "file" })}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+  });
 
 export const stopRun = (id) => request(`/api/ai/runs/${encodeURIComponent(id)}/stop`, json("POST", {}));
 

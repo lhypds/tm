@@ -122,7 +122,8 @@
     "prompt": "Prompt",
     "showPrompt": "显示 prompt（prompt.txt）",
     "hidePrompt": "隐藏 prompt",
-    "dropFiles": "拖放文件以添加到此任务"
+    "dropFiles": "拖放文件以添加到此任务",
+    "dropPromptFiles": "拖放文件，随 prompt 一起交给 Claude"
   },
   "attach": {
     "expand": "展开 {{name}}",
@@ -495,7 +496,8 @@
     "output": "执行结果",
     "outputHint": "/命令在各台机器上的输出会显示在这里。",
     "continue": "继续这次对话",
-    "continueHint": "继续这次对话。Enter 发送；⌘ / ctrl + enter 换行。",
+    "continueHint": "继续这次对话。Enter 发送；⌘ / ctrl + enter 换行。可以把文件或图片拖到这里一起发送。",
+    "removeFile": "移除 {{name}}",
     "commandDone": "完成",
     "commandFailed": "失败（退出码 {{code}}）",
     "commandLost": "没有更多输出",

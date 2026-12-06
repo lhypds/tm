@@ -223,8 +223,13 @@ function Item({ item, pending, billed, onAnswer }) {
   switch (item.type) {
     case "text":
       return <div className={styles.text}>{item.text}</div>;
-    case "user": // what the run was gone on with, typed under it (the Machine runs dialog)
-      return <div className={styles.user}>{`❯ ${item.text}`}</div>;
+    case "user": // what the run was gone on with, typed under it (the Machine runs dialog), and the files given with it
+      return (
+        <div className={styles.user}>
+          {`❯ ${item.text}`}
+          {(item.files || []).length > 0 && <div className={styles.userFiles}>{item.files.join("  ·  ")}</div>}
+        </div>
+      );
     case "tool":
       return <ToolItem item={item} />;
     case "permission":

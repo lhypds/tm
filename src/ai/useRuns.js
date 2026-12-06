@@ -14,8 +14,9 @@ export const isMachineRun = (r) => !!r?.task?.free && !r.task.work;
 // long as the page is open: `runs` is every run the server has, by id, each with its transcript
 // (`items`) and its `pending` question. runFor(task) is the latest run of a task of the list (by
 // its space and rel), start / answer / goOn / stop act on one (an error shows as a toast); start(task, after,
-// machine) takes what Claude should do with its changes once done ("push", "pr" or null, see
-// api.startRun) and, for a folder two machines sync, the one to run on (null: the server picks).
+// machine, files) takes what Claude should do with its changes once done ("push", "pr" or null, see
+// api.startRun), for a folder two machines sync, the one to run on (null: the server picks), and the
+// Files given with the run (dropped under the prompt), which are sent first.
 // startOn(machine, prompt) starts a run on no task, on a machine (the Machines dialog);
 // startIn(space, { prompt, text, after }) one in a space, on no task either (the new task dialog's Execute).
 // `commands` is the tm commands given to the machines (the Machines dialog's "/restart"), by id:
@@ -108,9 +109,11 @@ export default function useRuns({ onAsk, onEnd } = {}) {
   const put = (run) => setRuns((prev) => ({ ...prev, [run.id]: { ...prev[run.id], ...run, items: run.items || prev[run.id]?.items || [] } }));
   const failed = (e) => showToast(e.message, 4000, "bottom", "error");
 
-  const start = useCallback(async (task, after = null, machine = null) => {
+  const start = useCallback(async (task, after = null, machine = null, files = []) => {
     try {
-      put((await api.startRun(task.space, task.rel, after, machine)).run);
+      const keys = [];
+      for (const f of files) keys.push((await api.uploadPromptFile(f)).key);
+      put((await api.startRun(task.space, task.rel, after, machine, keys)).run);
       return true;
     } catch (e) {
       failed(e);
@@ -155,11 +158,13 @@ export default function useRuns({ onAsk, onEnd } = {}) {
     }
   }, []);
 
-  // Go on with a run that is over, `prompt` the next message of its conversation (see
-  // api.continueRun): whether it was taken.
-  const goOn = useCallback(async (run, prompt) => {
+  // Go on with a run that is over, `prompt` the next message of its conversation and `files` the
+  // Files given with it, sent first (see api.continueRun, api.uploadRunFile): whether it was taken.
+  const goOn = useCallback(async (run, prompt, files = []) => {
     try {
-      put((await api.continueRun(run.id, prompt)).run);
+      const keys = [];
+      for (const f of files) keys.push((await api.uploadRunFile(run.id, f)).key);
+      put((await api.continueRun(run.id, prompt, keys)).run);
       return true;
     } catch (e) {
       failed(e);

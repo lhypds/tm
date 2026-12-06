@@ -7,6 +7,8 @@ import { modKey, withKey } from "@utils/keys";
 import { Checkbox } from "@ui";
 import styles from "./panel.module.css";
 
+const NO_FILES = [];
+
 // The selected task beside the list: its task.txt as written, editable in place. It is saved
 // when the text loses focus or on cmd/ctrl+s; esc ends the edit, saving it. onSave(task, text)
 // writes it. When `focusKey` is the task's key, the text named by `focusArea` ("task", or "prompt")
@@ -21,7 +23,10 @@ import styles from "./panel.module.css";
 // while `noRunner` says why the task cannot run now (a copy from a machine that is not connected; the
 // text is the button's tooltip): onRun(task) starts Claude Code on the task and opens the run's dialog,
 // or opens the dialog of the run the task has going (`run`, see useRuns), which the button shows with
-// a dot. Under the prompt's text, two checkboxes say what Claude does with its changes once the
+// a dot. Under the prompt's text, the files to give with the next run (`promptFiles`, the Files
+// dropped there or on the prompt, or picked; onPromptFiles(list) changes them): listed as a new task's
+// are, each with its × that takes it back, they wait in the page until the run starts, then go into
+// the run's record folder (.claude_<time>), where Claude is told to read them. Then two checkboxes say what Claude does with its changes once the
 // work is done (`after`: "push" commits and pushes, "pr" makes a branch, commits and opens a pull
 // request, null nothing; onAfter(value) changes it): one or the other, so ticking one unticks the
 // other. Then the task's past runs (`attachments.runs`, the records kept in its
@@ -30,8 +35,8 @@ import styles from "./panel.module.css";
 // the keyboard is on (j / k walk them after the prompt), highlighted as a chosen file is.
 // `section` is the text the keyboard is on, "task" or "prompt" (null while an attachment is), shown
 // by which head is highlighted; onSection(area) is called when a text is clicked into.
-// Under the texts, the task's attachments; files dropped anywhere on the panel are uploaded into
-// the task folder (`attachments` is the task's useTaskFiles, which also holds the prompt;
+// Under the texts, the task's attachments; files dropped anywhere on the panel but on the prompt's
+// part are uploaded into the task folder (`attachments` is the task's useTaskFiles, which also holds the prompt;
 // onPreview(file) opens one, onDeleteFile(file) asks before deleting one, its ×, as d on it does;
 // `selectedFile` is the rel of the one the keyboard is on).
 export default function TaskPanel({
@@ -58,6 +63,8 @@ export default function TaskPanel({
   run,
   noRunner,
   onRun,
+  promptFiles = NO_FILES,
+  onPromptFiles,
   after,
   onAfter,
   selectedRun,
@@ -66,7 +73,9 @@ export default function TaskPanel({
   const { t } = useTranslation();
   const textRef = useRef(null);
   const promptRef = useRef(null);
-  const [over, setOver] = useState(false);
+  const promptRegion = useRef(null); // the prompt's part: files dropped on it go with the next run
+  const [over, setOver] = useState(false); // false, or what files dragged over the panel would be dropped on: "task" or "prompt"
+  const onPrompt = (e) => !!promptRegion.current?.contains(e.target);
   const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
   const hasPrompt = !!attachments.prompt?.trim(); // not while unread (undefined), without a file (null), or with a blank one
   const focusOf = (area) => !!task && focusKey === task.key && focusArea === area;
@@ -78,12 +87,13 @@ export default function TaskPanel({
   return (
     <div
       className={styles.root}
-      data-over={over}
+      data-over={!!over}
+      onDropCapture={() => setOver(false)} // also when a file list inside takes the drop for itself
       onDragOver={(e) => {
         if (!task || !hasFiles(e)) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "copy";
-        setOver(true);
+        setOver(onPrompt(e) ? "prompt" : "task");
       }}
       onDragLeave={(e) => {
         // leaving for a child keeps the highlight; leaving the panel drops it
@@ -94,7 +104,9 @@ export default function TaskPanel({
         e.preventDefault();
         setOver(false);
         const files = Array.from(e.dataTransfer.files);
-        if (files.length) attachments.add(files);
+        if (!files.length) return;
+        if (onPrompt(e)) onPromptFiles([...promptFiles, ...files]);
+        else attachments.add(files);
       }}
     >
       {/* the highlight moves down to the prompt's divider while the keyboard is on the prompt */}
@@ -200,7 +212,7 @@ export default function TaskPanel({
                 </div>
               </div>
               {/* The prompt's part: its text, with the task's runs under it when it has had any. */}
-              <div className={styles.region}>
+              <div className={styles.region} ref={promptRegion}>
                 <PromptText
                   key={`prompt:${task.space.work}/${task.space.repository || ""}/${task.id}`}
                   task={task}
@@ -217,6 +229,16 @@ export default function TaskPanel({
                     if (going || !noRunner) onRun(task);
                   }}
                 />
+                {/* the files to give with the next run: none saved, they wait here until it starts */}
+                <Attachments
+                  className={styles.files}
+                  space={task.space}
+                  files={NO_FILES}
+                  pending={promptFiles}
+                  onAdd={(list) => onPromptFiles([...promptFiles, ...list])}
+                  onRemovePending={(i) => onPromptFiles(promptFiles.filter((_, j) => j !== i))}
+                  onPreview={onPreview}
+                />
                 {/* what to do with the changes after the work: one of the two, or neither */}
                 <div className={styles.after}>
                   <Checkbox className={styles.afterCheck} checked={after === "push"} onChange={(on) => onAfter(on ? "push" : null)}>
@@ -230,7 +252,7 @@ export default function TaskPanel({
               </div>
             </>
           )}
-          {over && <div className={styles.dropOverlay}>{t("panel.dropFiles")}</div>}
+          {over && <div className={styles.dropOverlay}>{t(over === "prompt" ? "panel.dropPromptFiles" : "panel.dropFiles")}</div>}
         </>
       ) : (
         <div className={styles.empty}>

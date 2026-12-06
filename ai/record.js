@@ -7,6 +7,17 @@
 //     task.txt         the task's task.txt as it was when the run began (left out when it had none)
 //     prompt.txt       its prompt.txt as it was (left out when it had none)
 //     transcript.md    the same run, to read
+//     <files>          the files given with the run, dropped under the prompt in the web UI, as they
+//                      were: written as the run begins (beginRun), so the folder is there, with them
+//                      alone, while such a run goes
+//     .claude_20261025150210/   a turn the run was gone on with after it was over (ai/session.js
+//                      continueRun), named after the time it began: a run under the run, in a folder of
+//                      its own, with its prompt.txt (what was typed), the files given with it as they
+//                      were dropped, and, once it is over, its run.json and transcript.md (that turn's
+//                      part of the transcript; the run's own run.json has the whole)
+//
+// A run on no task has no task folder: its folder is the one it is kept in (ai/store.js), where its
+// turns are put the same way.
 //
 // A dot folder: not an attachment in the web UI, not told to claude (ai/task.js listFiles), but synced
 // with the task as every file in a task folder is (utils/task.js taskEntries), so the tm server
@@ -80,6 +91,7 @@ function transcript(record) {
         break;
       case 'user':   // what the run was gone on with (see ai/session.js continueRun)
         out.push(...(item.text || '').replace(/\s+$/, '').split('\n').map(l => `> ${l}`));
+        for (const f of item.files || []) out.push(`> [${f}](${item.folder ? `${item.folder}/` : ''}${f})`);
         break;
       case 'tool': {
         const mark = !item.done ? '…' : item.isError ? '✗' : '✓';
@@ -112,6 +124,62 @@ function transcript(record) {
     }
   }
   return out.join('\n').replace(/\s+$/, '') + '\n';
+}
+
+// A file's name as it can be in a turn's folder: its last part, without what a file system refuses,
+// never one of the turn's own files nor a dot file; a number is added when the folder has it already.
+function fileName(dir, name) {
+  let base = path.basename(String(name || '').replace(/\\/g, '/')).replace(/[\x00-\x1f<>:"|?*]/g, '_').replace(/^\.+/, '').trim() || 'file';
+  if ([RUN_FILE, TRANSCRIPT_FILE, PROMPT_FILE, TASK_FILE].includes(base.toLowerCase())) base = `file-${base}`;
+  const ext = path.extname(base);
+  const stem = base.slice(0, base.length - ext.length);
+  let out = base;
+  for (let n = 2; fs.existsSync(path.join(dir, out)); n++) out = `${stem}-${n}${ext}`;
+  return out;
+}
+
+// Begin the record of a run that starts with files given (`files`, [{ name, data: Buffer }], dropped
+// under the task's prompt): its folder in the task folder, named after `at`, the time the run begins,
+// with the files written in it. The rest is written there once the run is over (saveRun, given the
+// folder's name). Returns { dir, folder, files }: the folder, its name, and the files' names as written.
+function beginRun(taskDir, at, files = []) {
+  let folder = `${PREFIX}${stamp(at)}`;
+  for (let n = 2; fs.existsSync(path.join(taskDir, folder)); n++) folder = `${PREFIX}${stamp(at)}-${n}`;
+  const dir = path.join(taskDir, folder);
+  fs.mkdirSync(dir, { recursive: true });
+  const names = [];
+  for (const f of files) {
+    const name = fileName(dir, f.name);
+    fs.writeFileSync(path.join(dir, name), f.data);
+    names.push(name);
+  }
+  return { dir, folder, files: names };
+}
+
+// Begin a turn under the run whose folder is `runDir` (made when not there): a folder of its own
+// there, named after `at`, with `prompt` as its prompt.txt and `files` ([{ name, data: Buffer }])
+// written beside it. Returns { dir, folder, files }: the turn's folder, its name, and the files'
+// names as written.
+function beginTurn(runDir, at, prompt, files = []) {
+  let folder = `${PREFIX}${stamp(at)}`;
+  for (let n = 2; fs.existsSync(path.join(runDir, folder)); n++) folder = `${PREFIX}${stamp(at)}-${n}`;
+  const dir = path.join(runDir, folder);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, PROMPT_FILE), prompt);
+  const names = [];
+  for (const f of files) {
+    const name = fileName(dir, f.name);
+    fs.writeFileSync(path.join(dir, name), f.data);
+    names.push(name);
+  }
+  return { dir, folder, files: names };
+}
+
+// The turn is over: its part of the run (`record`, shaped as a run's record, `items` that turn's and
+// `input` what was typed) written into its folder, as a run's is into its own.
+function saveTurn(dir, record) {
+  fs.writeFileSync(path.join(dir, RUN_FILE), JSON.stringify(record, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, TRANSCRIPT_FILE), transcript(record));
 }
 
 // Write the record of a run that is over: `record` is the run as the API answers it with its
@@ -151,11 +219,17 @@ function listRecords(taskDir) {
 }
 
 // One record, transcript included, as listRecords lists it, plus `files`: the task's own files the
-// record has a copy of (task.txt, prompt.txt), for the run dialog to show.
+// record has a copy of (task.txt, prompt.txt), then the files given with the run (see beginRun), by
+// name, for the run dialog to show.
 function readRecord(taskDir, folder) {
   const dir = recordDir(taskDir, folder);
   try {
-    const files = COPIED_FILES.filter(f => fs.existsSync(path.join(dir, f)));
+    const own = [RUN_FILE, TRANSCRIPT_FILE, ...COPIED_FILES];
+    const given = fs.readdirSync(dir, { withFileTypes: true })
+      .filter(e => e.isFile() && !e.name.startsWith('.') && !own.includes(e.name))
+      .map(e => e.name)
+      .sort((a, b) => a.localeCompare(b));
+    const files = [...COPIED_FILES.filter(f => fs.existsSync(path.join(dir, f))), ...given];
     return { ...readRun(dir), folder, saved: true, files };
   } catch (e) {
     throw httpError(404, 'No such run record.');
@@ -181,4 +255,4 @@ function deleteRecord(taskDir, folder) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-module.exports = { saveRun, listRecords, readRecord, deleteRecord, lastPrompt, isRecordName };
+module.exports = { saveRun, beginRun, beginTurn, saveTurn, listRecords, readRecord, deleteRecord, lastPrompt, isRecordName };

@@ -3,7 +3,11 @@
 //
 //   GET    /api/ai/events            the runs, live: a text/event-stream (SSE) of events (see below)
 //   GET    /api/ai/runs              the runs, with their transcripts: { runs }
-//   POST   /api/ai/run               { work, repository?, rel, after?, machine?, here? }: start Claude Code on that task; 201 { run }.
+//   POST   /api/ai/file              ?name=<file name>, the raw file as the body: a file to give with a run
+//                                    about to be started (dropped under a task's prompt); { key, name, size }
+//   POST   /api/ai/run               { work, repository?, rel, after?, machine?, here?, files? }: start Claude Code on that task; 201 { run }.
+//                                    `files` are the keys of the files given with it (see above), written into
+//                                    the run's record folder (.claude_<time>) on the run's machine as it starts.
 //                                    `after` ("push" or "pr") is what Claude is told to do with its changes
 //                                    once done: commit and push, or a new branch and a pull request (see ai/task.js)
 //   POST   /api/ai/prompt            { work, repository?, prompt, text?, after?, machine? }: start Claude Code in that
@@ -25,8 +29,12 @@
 //                                    the `command` events that carry what it prints
 //   POST   /api/ai/runs/:id/answer   { pending, decision } or { pending, answers }: answer the run's question; { run }
 //   POST   /api/ai/runs/:id/stop     stop the run; { run }
-//   POST   /api/ai/runs/:id/continue { prompt }: go on with a run that is over, `prompt` the next message of its
-//                                    conversation (Claude Code is started again on its session); { run }
+//   POST   /api/ai/runs/:id/file     ?name=<file name>, the raw file as the body: a file to give with the next
+//                                    message of that run; { key, name, size }. Held here until the message comes
+//   POST   /api/ai/runs/:id/continue { prompt, files? }: go on with a run that is over, `prompt` the next message
+//                                    of its conversation (Claude Code is started again on its session), `files`
+//                                    the keys of the files given with it (see above), which are written into
+//                                    the turn's folder on the run's machine; { run }
 //   GET    /api/ai/saved/:folder     ?work&repository&rel: a run's record in the task folder (see ai/record.js); { run }
 //   DELETE /api/ai/saved/:folder     ?work&repository&rel: remove that record; { ok: true }
 //
@@ -55,6 +63,7 @@
 //   POST   /api/sync/ai/events       { events: [{ event, data }] }: the events of its session, and its acks
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
 
 const { TASK_FILE, PROMPT_FILE, readPrompt, readTaskDir } = require('../../utils/task');
@@ -67,6 +76,7 @@ const { appendLog } = require('../../utils/logfile');
 const { DEFAULT_DATA_DIR } = require('../config');
 
 const KEEP_MS = 25 * 1000;  // a comment this often keeps an event stream open
+const UPLOAD_KEEP_MS = 10 * 60 * 1000;  // how long a file dropped under a run, or a prompt, waits for its message, or its run
 
 function httpError(status, message) {
   const e = new Error(message);
@@ -136,6 +146,35 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     res.json({ runs: allRuns() });
   });
 
+  // The files dropped to go with a run or with a run's next message, each sent on its own, held until
+  // what they go with comes (or UPLOAD_KEEP_MS): key -> { run, name, data, timer }, `run` the run's
+  // id, '' for a run not started yet.
+  const uploads = new Map();
+  const hold = (run) => (req, res) => {
+    const name = String(req.query.name || '').trim();
+    if (!name) throw httpError(400, 'Missing name.');
+    if (!Buffer.isBuffer(req.body)) throw httpError(400, 'Missing file.');
+    const key = crypto.randomBytes(8).toString('hex');
+    const timer = setTimeout(() => uploads.delete(key), UPLOAD_KEEP_MS);
+    timer.unref();
+    uploads.set(key, { run: run(req), name, data: req.body, timer });
+    res.status(201).json({ key, name, size: req.body.length });
+  };
+  // Those of the keys given, held for `run`: [{ name, data }]; 400 when one is gone.
+  const held = (keys, run) => keys.map((key) => {
+    const u = uploads.get(key);
+    if (!u || u.run !== run) throw httpError(400, 'A file given with this is no longer here: drop it again.');
+    return { name: u.name, data: u.data };
+  });
+  const letGo = (keys) => {
+    for (const key of keys) {
+      clearTimeout(uploads.get(key)?.timer);
+      uploads.delete(key);
+    }
+  };
+
+  app.post('/api/ai/file', express.raw({ type: () => true, limit: '50mb' }), hold(() => ''));
+
   app.post('/api/ai/run', async (req, res) => {
     const body = req.body || {};
     const space = spaceFrom(body);
@@ -143,9 +182,12 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const taskDir = taskDirIn(space, rel);
     const taskRef = { work: space.work, repository: space.repository, rel };
     const after = afterOf(body.after);
+    const keys = Array.isArray(body.files) ? body.files.map(String) : [];
+    const given = held(keys, '');
     const where = locate(space) || {};
     if (!where.remote) {
-      const run = session.startRun({ space, taskDir, taskRef, after });
+      const run = session.startRun({ space, taskDir, taskRef, after, files: given });
+      letGo(keys);
       return res.status(201).json({ run: session.publicRun(run, true) });
     }
     // A copy pushed from another machine: run there, with the task's text as it is here.
@@ -159,7 +201,8 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const asked = typeof body.machine === 'string' ? body.machine.trim() : '';
     const target = asked ? (where.machines || []).find(m => m.name === asked) : where.machine;
     if (!target) throw httpError(400, `"${asked}" does not sync this folder.`);
-    const run = await remote.startRun({ machine: target.name, task, taskDir, files, after, window: !onHere(body, target.name) });
+    const run = await remote.startRun({ machine: target.name, task, taskDir, files, after, given, window: !onHere(body, target.name) });
+    letGo(keys);
     res.status(201).json({ run: remote.publicRun(run, true) });
   });
 
@@ -275,12 +318,17 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     res.json({ run: session.publicRun(session.answerRun(id, pending, body)) });
   });
 
+  app.post('/api/ai/runs/:id/file', express.raw({ type: () => true, limit: '50mb' }), hold((req) => String(req.params.id)));
+
   app.post('/api/ai/runs/:id/continue', async (req, res) => {
     const id = String(req.params.id);
-    const prompt = req.body?.prompt;
-    if (typeof prompt !== 'string' || !prompt.trim()) throw httpError(400, 'Missing prompt.');
-    if (remote.has(id)) return res.json({ run: remote.publicRun(await remote.continueRun(id, prompt)) });
-    res.json({ run: session.publicRun(session.continueRun(id, prompt)) });
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt : '';
+    const keys = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
+    const files = held(keys, id);
+    if (!prompt.trim() && !files.length) throw httpError(400, 'Missing prompt.');
+    const run = remote.has(id) ? remote.publicRun(await remote.continueRun(id, prompt, files)) : session.publicRun(session.continueRun(id, prompt, files));
+    letGo(keys);
+    res.json({ run });
   });
 
   app.post('/api/ai/runs/:id/stop', async (req, res) => {

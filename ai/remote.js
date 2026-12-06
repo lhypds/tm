@@ -26,6 +26,7 @@ const { TM_COMMANDS, tmCommandOf } = require('../utils/tmcommand');
 const { createStore, recent } = require('./store');
 
 const ACK_MS = 15 * 1000;   // how long a machine has to acknowledge a command
+const CONTINUE_MS = 60 * 1000;  // going on with a run, or starting one with files: the files given with it are in the command
 const CALENDAR_MS = 45 * 1000;  // a new event: Calendar is started and scripted first (utils/calendar.js)
 
 const runs = new Map();        // id -> run: the machine's publicRun, items included, plus machine
@@ -210,14 +211,17 @@ function fail(run, error) {
 // are here ({ "task.txt": text, "prompt.txt": text | null }), written there before the run, and
 // `after` what Claude is told to do with its changes once done ("push", "pr" or null; see ai/task.js).
 // `window` false asks the machine to open no terminal window for the run (asked by a browser on that
-// very machine, see server/ai/ai.js), as does `window` in startPrompt.
-async function startRun({ machine, task, taskDir, files, after = null, window = true }) {
+// very machine, see server/ai/ai.js), as does `window` in startPrompt. `given` ([{ name, data: Buffer }])
+// are the files given with the run (dropped under the prompt), which go to the machine in the
+// command (base64), to be written into the run's record folder there.
+async function startRun({ machine, task, taskDir, files, after = null, window = true, given = [] }) {
   if (!isConnected(machine)) throw notConnected(machine);
   for (const r of runs.values()) {
     if (r.task.key === task.key && (r.status === 'running' || r.status === 'queued')) throw httpError(409, 'Claude Code is already running on this task.');
   }
   const id = newId();
-  return queue({ id, machine, task, taskDir, after, files }, { type: 'run', run: id, work: task.work, repository: task.repository, rel: task.rel, files, after, ...(window ? {} : { window: false }) });
+  const sent = given.map(f => ({ name: f.name, data: f.data.toString('base64') }));
+  return queue({ id, machine, task, taskDir, after, files }, { type: 'run', run: id, work: task.work, repository: task.repository, rel: task.rel, files, after, ...(sent.length ? { given: sent } : {}), ...(window ? {} : { window: false }) }, sent.length ? CONTINUE_MS : ACK_MS);
 }
 
 // Ask `machine` to run Claude Code with `prompt` as it is, on no task, in its user's home folder (the
@@ -236,7 +240,7 @@ async function startPrompt({ machine, prompt, title = '', work = '', repository 
 
 // A run asked of its machine with `cmd`: here as `queued` until the machine starts it, forgotten when
 // it refuses (the refusal is thrown). `init` is { id, machine, task, taskDir, after, files }.
-async function queue(init, cmd) {
+async function queue(init, cmd, timeout = ACK_MS) {
   const { machine } = init;
   const run = {
     ...init,
@@ -256,7 +260,7 @@ async function queue(init, cmd) {
   runs.set(run.id, run);
   emit('run', publicRun(run));
   try {
-    await command(machine, cmd);
+    await command(machine, cmd, timeout);
   } catch (e) {
     if (runs.get(run.id) === run && run.status === 'queued') {
       runs.delete(run.id);
@@ -276,11 +280,13 @@ async function answerRun(id, pendingId, body) {
 }
 
 // Go on with a run that is over, on its machine (see session.continueRun): `prompt` is the next
-// message of its conversation.
-async function continueRun(id, prompt) {
+// message of its conversation, `files` ([{ name, data: Buffer }]) what was dropped with it, which
+// go to the machine in the command (base64), to be written into the turn's folder there.
+async function continueRun(id, prompt, files = []) {
   const run = getRun(id);
   if (run.status === 'running' || run.status === 'queued') throw httpError(409, 'This run is still going.');
-  await command(run.machine, { type: 'continue', run: id, prompt: String(prompt || '') });
+  const sent = files.map(f => ({ name: f.name, data: f.data.toString('base64') }));
+  await command(run.machine, { type: 'continue', run: id, prompt: String(prompt || ''), files: sent }, CONTINUE_MS);
   return runs.get(id) || run;
 }
 

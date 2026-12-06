@@ -37,41 +37,102 @@ function readPicked() {
   }
 }
 
-// Under a run that is over, in the right side: a box to go on with its conversation. Enter sends what
-// is typed (⌘ / ctrl + enter, or shift + enter, makes a new line) as the run's next message
-// (onSend(text), resolving to whether it was taken: the box is emptied then).
+// Under a run that is over, in the right side: a box to go on with its conversation, as tall as the
+// prompt at the top. Enter sends what is typed (⌘ / ctrl + enter, or shift + enter, makes a new line)
+// as the run's next message, with the files given with it: files and images dropped on the box, or
+// pasted into it, are listed under it by name, each with a cross that takes it back (onSend(text,
+// files), resolving to whether it was taken: the box and the list are emptied then). The files go
+// into the folder of that turn, in the run's own (see ai/session.js continueRun), and Claude is told
+// to read them. Files alone can be sent, with nothing typed.
 function Continue({ onSend }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
+  const [files, setFiles] = useState([]); // the Files to give with the message
+  const [over, setOver] = useState(false); // a file is being dragged over the box
   const [busy, setBusy] = useState(false);
   const send = async () => {
-    if (busy || !text.trim()) return;
+    if (busy || (!text.trim() && !files.length)) return;
     setBusy(true);
     try {
-      if (await onSend(text)) setText("");
+      if (await onSend(text, files)) {
+        setText("");
+        setFiles([]);
+      }
     } finally {
       setBusy(false);
     }
   };
+  const add = (list) => {
+    const given = [...(list || [])];
+    if (given.length) setFiles((old) => [...old, ...given]);
+    return given.length > 0;
+  };
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
   return (
-    <TextArea
-      value={text}
-      className={styles.continue}
-      placeholder={t("machines.continueHint")}
-      minHeight={44}
-      aria-label={t("machines.continue")}
-      disabled={busy}
-      onChange={(e) => setText(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          if (!document.execCommand("insertText", false, "\n")) e.currentTarget.setRangeText("\n", e.currentTarget.selectionStart, e.currentTarget.selectionEnd, "end");
-        } else if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
-          e.preventDefault();
-          send();
-        }
+    <div
+      className={styles.continueWrap}
+      data-over={over}
+      onDragOver={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        setOver(true);
       }}
-    />
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOver(false);
+      }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setOver(false);
+        add(e.dataTransfer.files);
+      }}
+    >
+      <TextArea
+        value={text}
+        className={styles.continue}
+        placeholder={t("machines.continueHint")}
+        minHeight={68}
+        aria-label={t("machines.continue")}
+        disabled={busy}
+        onChange={(e) => setText(e.target.value)}
+        onPaste={(e) => {
+          // an image copied, or files: given with the message, not pasted as text
+          if (add(e.clipboardData?.files)) e.preventDefault();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            if (!document.execCommand("insertText", false, "\n")) e.currentTarget.setRangeText("\n", e.currentTarget.selectionStart, e.currentTarget.selectionEnd, "end");
+          } else if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            send();
+          }
+        }}
+      />
+      {files.length > 0 && (
+        <ul className={styles.given}>
+          {files.map((f, i) => (
+            <li key={i} className={styles.givenFile}>
+              <span className={styles.givenName} title={f.name}>
+                {f.name}
+              </span>
+              <button
+                type="button"
+                className={styles.givenRemove}
+                tabIndex={-1}
+                disabled={busy}
+                onClick={() => setFiles((old) => old.filter((_, k) => k !== i))}
+                title={t("machines.removeFile", { name: f.name })}
+                aria-label={t("machines.removeFile", { name: f.name })}
+              >
+                <XIcon />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -113,8 +174,8 @@ function Continue({ onSend }) {
 // what it prints as it prints it, as the terminal there does. Under a run's line, its transcript as
 // it grows, as the run dialog shows a task's: Claude's text, the tools it calls, and what it asks,
 // answered right there (onAnswer(run, body)). Under a run that is over (and has a session), a box to
-// go on with its conversation (see Continue; onContinue(run, text), resolving to whether it was
-// taken): the run is running again, what was typed an item of its transcript. The side follows its end while it is scrolled to the
+// go on with its conversation (see Continue; onContinue(run, text, files), resolving to whether it
+// was taken; `files` the Files dropped on the box): the run is running again, what was typed an item of its transcript. The side follows its end while it is scrolled to the
 // end. What was just run shows: on the machine picked when it is one of those run on, else on the
 // first of them. A machine that refuses a command says so in a sub item of its own; one whose tm is
 // older sends no output, and its command stays "running".
@@ -543,9 +604,9 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
                       )}
                       {shown.kind === "run" && !isGoing(shown.run) && shown.run.sessionId && onContinue && (
                         <Continue
-                          onSend={(text) => {
+                          onSend={(text, files) => {
                             stick.current = true; // what comes of it is followed
-                            return onContinue(shown.run, text);
+                            return onContinue(shown.run, text, files);
                           }}
                         />
                       )}
