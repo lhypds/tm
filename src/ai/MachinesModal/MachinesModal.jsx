@@ -9,6 +9,7 @@ import { useHere, findHere } from "@utils/here";
 import * as api from "../api";
 import { duration } from "../duration";
 import { isGoing, isMachineRun } from "../useRuns";
+import { RunItems } from "../RunModal/RunModal";
 import styles from "./machines.module.css";
 
 const REFRESH_MS = 5000; // how often the machines are asked for while the dialog is open
@@ -32,44 +33,46 @@ function readPicked() {
   }
 }
 
-// The machines Claude Code can be run on from here, opened from the header: the machines that sync
-// with this server (GET /api/ai/machines, asked again every few seconds while open), each with its
-// dot, a tick to pick it once its taskmgrd is connected (for a prompt it has to run Claude Code too,
-// AI_RUNNER=1 there: a machine that does not takes the / commands only, and says so),
-// and, on the right side, the runs started from here that are still going: when, what was asked and how it
-// goes, a click showing the run (onOpenRun(run)), a stop button at the right end (onStop(run)). Above
-// them the prompt, which enter runs (⌘ / ctrl + enter, or shift + enter, makes a new line; there is no run button): it starts Claude Code with that prompt on every machine ticked
-// (onRun(machine, prompt), resolving to the run, or null when refused), on no task, in the home folder
-// there. One machine started: its run is shown at once. Once run, the
-// prompt is emptied and stays as its placeholder (tab brings it back as text). `runs` is every run
-// the server has, by id (see useRuns); the ones of this dialog are those started from here (see
-// isMachineRun: on no task and in no space; a prompt run in a space, from the new task dialog's
-// Execute, is the playlist's), and only while they go: one over leaves the list.
+// The machines Claude Code can be run on from here, opened from the header: the prompt in the first
+// row, and under it two sides.
 //
-// A prompt that starts with "/" is a tm command, not a prompt for Claude: "/restart" runs `tm restart`
-// on every machine ticked, as a prompt does (POST /api/ai/machine/command; each
-// machine starts it in a process of its own, so a restart of the daemon that got the command goes
-// through). While only "/" and the start of a name are typed, the commands that fit are listed
-// under the first line (↑ / ↓ move, enter or tab takes one, a click too).
+// The prompt: enter runs it (⌘ / ctrl + enter, or shift + enter, makes a new line; there is no run
+// button), which starts Claude Code with it on every machine ticked (onRun(machine, prompt),
+// resolving to the run, or null when refused), on no task, in the home folder there. Once run, the
+// prompt is emptied and stays as its placeholder (tab brings it back as text). A prompt that starts
+// with "/" is a tm command, not a prompt for Claude: "/restart" runs `tm restart` on every machine
+// ticked (POST /api/ai/machine/command; each machine starts it in a process of its own, so a restart
+// of the daemon that got the command goes through). While only "/" and the start of a name are
+// typed, the commands that fit are listed under the first line (↑ / ↓ move, enter or tab takes one,
+// a click too).
 //
-// The dialog: the prompt in the first row, and under it two sides. On the left
-// the machines, each with its tick (what the prompt runs on), its dot and "running" while something
-// of it goes; a click on one picks it (the first one to begin with). On the right the one picked:
-// its name and how it is in words (in touch since when, / commands only), its Claude runs still
-// going, and what each tm command given it prints as it prints it, as the terminal there does: a line
-// saying when and what (`$ tm restart`) with how it goes at its right end (running, done, failed
-// with its exit code, or what the machine answered when it refused), then the output. `commands` is
-// every tm command the server has, by id, with its output so far (see useRuns); the right side shows
-// those given from this dialog since the page was loaded, oldest first, and follows the end while
-// it is scrolled to the end. A command run on machines the one picked is not among picks the first
-// of them. A machine whose tm is older sends no output: its command stays "running".
+// On the left the machines that sync with this server (GET /api/ai/machines, asked again every few
+// seconds while open), each with its dot, a tick to run on it once its taskmgrd is connected (for a
+// prompt it has to run Claude Code too, AI_RUNNER=1 there: a machine that does not takes the /
+// commands only), and at the right end of its row "running" while something of it goes, or that it
+// waits for an answer. A click on one picks it (the first one to begin with).
+//
+// On the right the one picked: its name and how it is in words (in touch since when, / commands
+// only), then everything run on it from this dialog that the server has, oldest first, as a
+// terminal's screen: the runs of Claude (`runs` is every run the server has, by id, see useRuns;
+// the ones of this dialog are those on no task and in no space, see isMachineRun) and the tm
+// commands (`commands`, by id, with what each printed so far). Each has a line saying when and what
+// (`❯ <the prompt's first line>` or `$ tm restart`) with how it goes at its right end; a run going
+// has a stop button there (onStop(run)). Under a command's line, what it prints as it prints it, as
+// the terminal there does. Under a run's line, its transcript as it grows, as the run dialog shows a
+// task's: Claude's text, the tools it calls, and what it asks, answered right there (onAnswer(run,
+// body)); a click on the line folds it away or back (shown to begin with while the run goes, and
+// for the last thing run). The side follows its end while it is scrolled to the end. What was just
+// run shows: the machine picked stays when it is one of those run on, else the first of them is
+// picked. A machine that refuses a command says so in a line of its own; one whose tm is older
+// sends no output, and its command stays "running".
 //
 // The machine this computer is (see @utils/here: found by itself, where the browser lets the page
 // ask) says so beside its name, "this device": its folders are opened on it. A machine that is not
 // in touch has a cross at the right end of its row, which forgets it once confirmed (DELETE
 // /api/ai/machines/<name>): gone for good, it would stay in the list otherwise. onForget(name) then
 // tells the page, whose tree named the machine beside the folders it synced.
-export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun, onStop, onForget, onClose }) {
+export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, onAnswer, onForget, onClose }) {
   const { t } = useTranslation();
   const [machines, setMachines] = useState(null); // null until first answered
   const [error, setError] = useState("");
@@ -84,7 +87,8 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
   const [forgetBusy, setForgetBusy] = useState(false);
   const loadRef = useRef(null);
   const [selected, setSelected] = useState(null); // the name of the machine whose runs the right side shows
-  const [shown, setShown] = useState([]); // the commands given here: { key, machine, command, at, id } or { ..., error }
+  const [refused, setRefused] = useState([]); // the commands a machine refused: { key, machine, command, at, error }
+  const [folded, setFolded] = useState({}); // run id -> whether its transcript is shown, once its line was clicked
   const outRef = useRef(null);
   const stick = useRef(true); // the result area is at its end, and follows it
 
@@ -190,24 +194,37 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
     const results = await Promise.all(
       targets.map((m) =>
         api.runMachineCommand(m.name, command).then(
-          (d) => ({ key: d.id || `${at}.${m.name}`, machine: m.name, command: `tm ${d.command}`, at, id: d.id }),
+          () => ({ machine: m.name }), // shown as the server tells of it (see `commands`)
           (e) => ({ key: `${at}.${m.name}`, machine: m.name, command, at, error: e.message }),
         ),
       ),
     );
     if (results.some((r) => !r.error)) ran();
     stick.current = true; // what was just run is shown, wherever the area was
-    setShown((list) => [...list, ...results].slice(-SHOWN_MAX));
+    setRefused((list) => [...list, ...results.filter((r) => r.error)].slice(-SHOWN_MAX));
     showOneOf(results.map((r) => r.machine));
   };
   // The machine picked in the list (a click on its row), whose runs the right side shows: the first
   // one until one is picked, or when the one picked is gone.
   const sel = (machines || []).find((m) => m.name === selected) || (machines || [])[0] || null;
   const selName = sel ? sel.name : null;
-  const selRuns = (selName && runsOf[selName]) || [];
-  const selShown = shown.filter((s) => s.machine === selName);
-  const isGoingCommand = (s) => !s.error && !commands?.[s.id]?.done;
-  const isBusy = (name) => (runsOf[name] || []).length > 0 || shown.some((s) => s.machine === name && isGoingCommand(s));
+  // What was run on it, oldest first: Claude's runs, the tm commands, and the commands it refused.
+  const feed = [
+    ...Object.values(runs || {})
+      .filter((r) => isMachineRun(r) && r.machine === selName)
+      .map((r) => ({ kind: "run", key: r.id, at: r.startedAt, run: r })),
+    ...Object.values(commands || {})
+      .filter((c) => c.machine === selName)
+      .map((c) => ({ kind: "command", key: c.id, at: c.startedAt, command: `tm ${c.command}`, c })),
+    ...refused.filter((x) => x.machine === selName).map((x) => ({ kind: "refused", ...x })),
+  ].sort((a, b) => a.at - b.at);
+  // What a machine's row says at its right end: that it waits for an answer, or that something goes.
+  const busyOf = (name) => {
+    const going = runsOf[name] || [];
+    if (going.some((r) => r.pending)) return { text: t("ai.waiting"), pending: true };
+    if (going.length || Object.values(commands || {}).some((c) => c.machine === name && !c.done)) return { text: t("ai.running") };
+    return null;
+  };
   // How the machine is, said in words: in touch or not and since when (as its dot's tip says), and
   // what it can be given.
   const statusOf = (m) => {
@@ -215,19 +232,19 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
     const seen = m.online ? t("tree.machineOnline", { when }) : m.seenAt ? t("tree.machineOffline", { when }) : t("tree.machineUnknown");
     return [seen, m.linked && !m.runner ? t("machines.commandsOnly") : ""].filter(Boolean).join(" · ");
   };
-  const shownText = selShown.map((s) => commands?.[s.id]?.text?.length || 0).join();
+  // The side follows its end, whatever grew (a transcript grows with every word), until scrolled up.
   useEffect(() => {
     const el = outRef.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [selName, selShown.length, shownText, isOpen]);
-  const commandState = (s) => {
-    const c = commands?.[s.id];
-    if (s.error) return { text: s.error, bad: true };
-    if (!c?.done) return { text: t("ai.running") };
-    if (c.code === 0) return { text: t("machines.commandDone") };
-    if (c.code === null || c.code === undefined) return { text: t("machines.commandLost"), bad: true };
-    return { text: t("machines.commandFailed", { code: c.code }), bad: true };
+  });
+  // How a command goes, and in which colour.
+  const commandState = (c) => {
+    if (!c.done) return { text: t("ai.running"), tone: "muted" };
+    if (c.code === 0) return { text: t("machines.commandDone"), tone: "ok" };
+    if (c.code === null || c.code === undefined) return { text: t("machines.commandLost"), tone: "bad" };
+    return { text: t("machines.commandFailed", { code: c.code }), tone: "bad" };
   };
+  const runTone = (r) => (r.pending ? "warn" : isGoing(r) || r.status === "stopped" ? "muted" : r.status === "done" ? "ok" : "bad");
   // The commands that fit what is typed, while it is only "/" and the start of a name.
   const typed = /^\/[a-z]*$/i.test(prompt) ? prompt.slice(1).toLowerCase() : null;
   const options = typed === null || menu.off ? [] : COMMANDS.filter((c) => c.startsWith(typed) && c !== typed);
@@ -250,7 +267,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
       const started = (await Promise.all(targets.map((m) => onRun(m.name, prompt)))).filter(Boolean);
       if (started.length) ran();
       showOneOf(started.map((r) => r.machine).filter(Boolean));
-      if (started.length === 1) onOpenRun(started[0]);
+      stick.current = true;
     } finally {
       setBusy(false);
     }
@@ -333,7 +350,11 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
                     </Checkbox>
                     <MachineDot machine={m} />
                     {m.name === here && <span className={`muted ${styles.note}`}>{t("machines.here")}</span>}
-                    {isBusy(m.name) && <span className={`muted ${styles.busy}`}>{t("ai.running")}</span>}
+                    {busyOf(m.name) && (
+                      <span className={`muted ${styles.busy}`} data-pending={!!busyOf(m.name).pending}>
+                        {busyOf(m.name).text}
+                      </span>
+                    )}
                     {!m.linked && !m.online && (
                       <button
                         type="button"
@@ -370,39 +391,52 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
                     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
                   }}
                 >
-                  {selRuns.map((r) => (
-                    <div key={r.id} className={styles.run}>
-                      <span className={`muted ${styles.when}`}>{formatDateTime(r.startedAt)}</span>
-                      <button
-                        type="button"
-                        className={styles.runTitle}
-                        tabIndex={-1}
-                        onClick={(e) => {
-                          e.currentTarget.blur();
-                          onOpenRun(r);
-                        }}
-                        title={r.task.title}
-                      >
-                        {r.task.title}
-                      </button>
-                      <span className={`muted ${styles.state}`} data-pending={!!r.pending} title={r.error || ""}>
-                        {stateOf(r)}
-                      </span>
-                      <button type="button" className={styles.stop} tabIndex={-1} onClick={() => onStop(r)} title={t("ai.stop")} aria-label={t("ai.stop")}>
-                        <StopIcon />
-                      </button>
-                    </div>
-                  ))}
-                  {selRuns.length === 0 && selShown.length === 0 && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
-                  {selShown.map((s) => {
-                    const state = commandState(s);
-                    const text = plain(commands?.[s.id]?.text);
+                  {feed.length === 0 && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
+                  {feed.map((x, n) => {
+                    if (x.kind === "run") {
+                      const r = x.run;
+                      const open = folded[r.id] ?? (isGoing(r) || n === feed.length - 1);
+                      return (
+                        <div key={x.key} className={styles.entry}>
+                          <div className={styles.entryHead}>
+                            <span className={styles.entryWhen}>{formatDateTime(x.at)}</span>
+                            <button
+                              type="button"
+                              className={styles.entryRun}
+                              tabIndex={-1}
+                              onClick={(e) => {
+                                e.currentTarget.blur();
+                                setFolded((f) => ({ ...f, [r.id]: !open }));
+                              }}
+                              title={r.task.title}
+                            >
+                              ❯ {r.task.title}
+                            </button>
+                            <span className={styles.entryState} data-tone={runTone(r)} title={r.error || ""}>
+                              {stateOf(r)}
+                            </span>
+                            {isGoing(r) && (
+                              <button type="button" className={styles.stop} tabIndex={-1} onClick={() => onStop(r)} title={t("ai.stop")} aria-label={t("ai.stop")}>
+                                <StopIcon />
+                              </button>
+                            )}
+                          </div>
+                          {open && (
+                            <div className={styles.runBody}>
+                              <RunItems run={r} onAnswer={(body) => onAnswer(r, body)} />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+                    const state = x.kind === "refused" ? { text: x.error, tone: "bad" } : commandState(x.c);
+                    const text = x.kind === "command" ? plain(x.c.text) : "";
                     return (
-                      <div key={s.key} className={styles.entry}>
+                      <div key={x.key} className={styles.entry}>
                         <div className={styles.entryHead}>
-                          <span className={styles.entryWhen}>{formatDateTime(s.at)}</span>
-                          <span className={styles.entryCommand}>$ {s.command}</span>
-                          <span className={styles.entryState} data-bad={!!state.bad} data-going={isGoingCommand(s)}>
+                          <span className={styles.entryWhen}>{formatDateTime(x.at)}</span>
+                          <span className={styles.entryCommand}>$ {x.command}</span>
+                          <span className={styles.entryState} data-tone={state.tone}>
                             {state.text}
                           </span>
                         </div>

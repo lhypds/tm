@@ -2803,8 +2803,8 @@ export default function Home({ all = false }) {
         runs={ai.runs}
         commands={ai.commands}
         onRun={ai.startOn}
-        onOpenRun={(r) => setMachineRunId(r.id)}
         onStop={ai.stop}
+        onAnswer={ai.answer}
         onForget={reload}
         onClose={() => {
           setMachinesOpen(false);

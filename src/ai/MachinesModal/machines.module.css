@@ -98,6 +98,10 @@
   font-size: 10px;
 }
 
+.busy[data-pending="true"] {
+  color: var(--warn);
+}
+
 /* The right side: the machine picked, its name and how it is over what it runs, in a frame as the
    prompt's. */
 .right {
@@ -142,44 +146,6 @@
   }
 }
 
-/* A Claude run of the machine still going, on the right side: when, what was asked (a link, as a
-   run's time is under a task's prompt) and how it goes at the right end. */
-.run {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.when {
-  flex: none;
-  font-size: 10px;
-}
-
-.runTitle {
-  min-width: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.state {
-  flex: none;
-  margin-left: auto;
-  font-size: 10px;
-}
-
-.state[data-pending="true"] {
-  color: var(--warn);
-}
-
 /* Stop a run still going: a small square after its state, as a run's remove is (RunList). */
 .stop {
   flex: none;
@@ -199,8 +165,8 @@
   height: 10px;
 }
 
-/* What the machine picked runs: its Claude runs still going, then what the commands given it
-   print, as a terminal shows it, filling the right side and scrolling in itself. */
+/* What was run on the machine picked, as a terminal's screen: Claude's runs with their transcripts
+   and what the tm commands print, filling the right side and scrolling in itself. */
 .output {
   flex: 1;
   min-height: 120px;
@@ -246,20 +212,54 @@
   word-break: break-word;
 }
 
+/* How it goes, on one line at the right end; what went wrong may be long, and folds. */
 .entryState {
+  flex: none;
   margin-left: auto;
-  min-width: 0;
   text-align: right;
   color: var(--ok);
-  word-break: break-word;
+  white-space: nowrap;
 }
 
-.entryState[data-going="true"] {
+.entryState[data-tone="muted"] {
   color: var(--muted);
 }
 
-.entryState[data-bad="true"] {
+.entryState[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.entryState[data-tone="bad"] {
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--err);
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* A run of Claude's first line: `❯` and what was asked, a click folding its transcript away or back. */
+.entryRun {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Its transcript, under the line: the items of the run dialog's (see RunItems), one under the other. */
+.runBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 4px;
+  line-height: 1.5;
 }
 
 /* What it printed, as it was: a line wider than the area (pm2's table) is not folded, the text

@@ -144,6 +144,21 @@ export default function RunModal({ task, run, saved, folder, file, selectedPromp
   );
 }
 
+// What a run's transcript is made of, one after the other, with no box of its own: Claude's text,
+// the tools it calls, what it asks (answered right there: onAnswer(body)) and how it ended, then,
+// while the run goes, what Claude is at. Here in the transcript's box; in the Machines dialog under
+// the run's line (see MachinesModal). `loading`: a record is being read, nothing to say yet.
+export function RunItems({ run, loading = false, onAnswer }) {
+  return (
+    <>
+      {(run?.items || []).map((item, i) => (
+        <Item key={i} item={item} pending={run.pending?.i === i} billed={run.billed} onAnswer={onAnswer} />
+      ))}
+      {!loading && (!run || ((run.status === "running" || run.status === "queued") && !run.pending)) && <Working run={run} />}
+    </>
+  );
+}
+
 // The transcript, scrolled to its end as it grows until it is scrolled up.
 // `loading`: a record is being read, nothing to say yet.
 function Transcript({ run, loading, onAnswer }) {
@@ -163,10 +178,7 @@ function Transcript({ run, loading, onAnswer }) {
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
       }}
     >
-      {(items || []).map((item, i) => (
-        <Item key={i} item={item} pending={run.pending?.i === i} billed={run.billed} onAnswer={onAnswer} />
-      ))}
-      {!loading && (!run || ((run.status === "running" || run.status === "queued") && !run.pending)) && <Working run={run} />}
+      <RunItems run={run} loading={loading} onAnswer={onAnswer} />
     </div>
   );
 }
