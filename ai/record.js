@@ -78,6 +78,9 @@ function transcript(record) {
       case 'text':
         out.push((item.text || '').replace(/\s+$/, ''));
         break;
+      case 'user':   // what the run was gone on with (see ai/session.js continueRun)
+        out.push(...(item.text || '').replace(/\s+$/, '').split('\n').map(l => `> ${l}`));
+        break;
       case 'tool': {
         const mark = !item.done ? '…' : item.isError ? '✗' : '✓';
         out.push(`${mark} **${item.name}** ${item.summary || ''}`.replace(/\s+$/, ''));
@@ -114,9 +117,10 @@ function transcript(record) {
 // Write the record of a run that is over: `record` is the run as the API answers it with its
 // transcript, plus `input` and `machine`; `files` the task's own files as they were when the run
 // began, { "task.txt": text, "prompt.txt": text }, each left out when null. Returns the folder's name.
-function saveRun(taskDir, record, files = {}) {
-  let name = `${PREFIX}${stamp(record.startedAt || Date.now())}`;
-  for (let n = 2; fs.existsSync(path.join(taskDir, name)); n++) name = `${PREFIX}${stamp(record.startedAt || Date.now())}-${n}`;
+// `folder` is the record the run has already (it was gone on with after it was over): written anew.
+function saveRun(taskDir, record, files = {}, folder = null) {
+  let name = isRecordName(folder) ? folder : `${PREFIX}${stamp(record.startedAt || Date.now())}`;
+  for (let n = 2; name !== folder && fs.existsSync(path.join(taskDir, name)); n++) name = `${PREFIX}${stamp(record.startedAt || Date.now())}-${n}`;
   const dir = path.join(taskDir, name);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, RUN_FILE), JSON.stringify(record, null, 2) + '\n');

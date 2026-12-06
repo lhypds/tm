@@ -50,6 +50,10 @@ export const runMachineCommand = (machine, command) => request("/api/ai/machine/
 // { answers: { "<question>": "<answer>" } } for a question. { run }.
 export const answerRun = (id, pending, body) => request(`/api/ai/runs/${encodeURIComponent(id)}/answer`, json("POST", { pending, ...body }));
 
+// Go on with a run that is over: `prompt` is the next message of its conversation. { run } (409
+// while it still goes, or when its machine is not connected).
+export const continueRun = (id, prompt) => request(`/api/ai/runs/${encodeURIComponent(id)}/continue`, json("POST", { prompt }));
+
 export const stopRun = (id) => request(`/api/ai/runs/${encodeURIComponent(id)}/stop`, json("POST", {}));
 
 // A run's record, kept in the task folder once the run was over (its folder is named in the task's

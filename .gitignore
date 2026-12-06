@@ -27,3 +27,6 @@ dist/
 
 # the scheduler's days, one json each (see server/scheduler.js)
 /data/scheduler/
+
+# the runs of Claude Code and the tm commands given to the machines, one json each (see ai/store.js)
+/data/runs/

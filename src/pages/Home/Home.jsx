@@ -2788,6 +2788,7 @@ export default function Home({ all = false }) {
         onRun={ai.startOn}
         onStop={ai.stop}
         onAnswer={ai.answer}
+        onContinue={ai.goOn}
         onForget={reload}
         onClose={() => {
           setMachinesOpen(false);

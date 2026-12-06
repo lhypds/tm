@@ -88,6 +88,13 @@
   word-break: break-word;
 }
 
+/* What the user typed to go on with the run. */
+.user {
+  font-weight: 600;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* What Claude is at, under the transcript (see Working): the glyph turns in a box of its own, so the
    line never shifts as the glyphs differ in width; the dots pulse one after the other; the time
    runs at the end. The glyphs are not in the text's font (dingbats, each from whatever font has

@@ -35,7 +35,7 @@ const crypto = require('crypto');
 const { TASK_FILE, PROMPT_FILE, TASK_FOLDER_RE, folderId, openFolder } = require('../utils/task');
 const { newEvent } = require('../utils/calendar');
 const { openInCode } = require('../utils/editor');
-const { resolveConfig } = require('../server/config');
+const { resolveConfig, DEFAULT_DATA_DIR } = require('../server/config');
 const { isDirectory, spaceOf, taskDirIn, taskDirsUnder, afterOf } = require('./task');
 const { deleteRecord } = require('./record');
 const { watchRuns } = require('./window');
@@ -82,9 +82,11 @@ async function* sseMessages(body) {
 // watchRuns takes them (which terminal on macOS, and the seconds the window stays after the run).
 // `commandLog` is where a tm command run for the server (the `tm` command) writes what it prints, and
 // `commandWindow` ({ terminal, closeAfter }) the terminal window it is shown in on macOS and Windows.
+// `runsDir` is the folder this machine's runs are kept in, on disk (ai/session.js): not the one of the
+// web UI server of this machine, which keeps its own.
 // Returns { stop }.
-function startRunner({ server, token, machineId, log, warn, logFile, ai = true, port = null, commandLog = path.join(__dirname, '..', 'logs', 'command.log'), commandWindow = {}, window = false, session = require('./session'), getWorks = () => resolveConfig().getWorks(), open = openFolder, code = openInCode, calendar = newEvent }) {
-  session.configure({ logFile, machine: machineId });
+function startRunner({ server, token, machineId, log, warn, logFile, ai = true, port = null, commandLog = path.join(__dirname, '..', 'logs', 'command.log'), commandWindow = {}, window = false, runsDir = path.join(DEFAULT_DATA_DIR, 'runs', 'runner'), session = require('./session'), getWorks = () => resolveConfig().getWorks(), open = openFolder, code = openInCode, calendar = newEvent }) {
+  session.configure({ logFile, machine: machineId, runsDir });
   // The runs asked from a browser on this very machine (`window: false` in the command, see
   // server/ai/ai.js), by id: they open no window here, the browser shows them already.
   const noWindow = new Set();
@@ -250,7 +252,7 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
     return dir;
   }
 
-  const AI_COMMANDS = ['run', 'prompt', 'answer', 'stop'];
+  const AI_COMMANDS = ['run', 'prompt', 'continue', 'answer', 'stop'];
 
   // Carry a command out and acknowledge it, once it is done (a new event takes a few seconds).
   async function handle(cmd) {
@@ -274,6 +276,10 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
           log(`runner: run ${run.id}: prompt "${run.task.title}" in ${run.cwd}`);
           break;
         }
+        case 'continue':
+          session.continueRun(String(cmd.run || ''), cmd.prompt);
+          log(`runner: run ${cmd.run} gone on with`);
+          break;
         case 'answer':
           session.answerRun(String(cmd.run || ''), String(cmd.pending || ''), cmd.body || {});
           break;

@@ -494,6 +494,8 @@
     "none": "No machine syncs with this server yet",
     "output": "Result",
     "outputHint": "What a / command prints on the machines shows here.",
+    "continue": "Continue the conversation",
+    "continueHint": "Continue this conversation. Enter sends; ⌘ / ctrl + enter makes a new line.",
     "commandDone": "done",
     "commandFailed": "failed (exit {{code}})",
     "commandLost": "no more output",

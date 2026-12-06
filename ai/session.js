@@ -10,14 +10,16 @@
 // own (AskUserQuestion). Each is the run's `pending` until the browser answers it (answerRun), and
 // stopping the run (stopRun) refuses it.
 //
-// One run at a time per task. The runs are kept in memory, the last RUNS_KEPT finished ones too, so a
-// transcript can be read again meanwhile; a restart forgets them. A run that is over is also written
+// One run at a time per task. The runs are kept on disk, each in a file of its own (ai/store.js; the
+// folder is `runsDir`, see configure), written as the run goes, so a restart finds them again: the
+// ten latest that are over, and every one of the last 48 hours (see prune). A run that was going when
+// the process stopped is `stopped` when it is read again: its claude went with the process. A run that is over is also written
 // into the task folder, as .claude_<time>/ (see ai/record.js), which goes with the task wherever it is
 // synced and is what the web UI shows of it from then on. What claude writes to stderr goes to logs/ai.log.
 //
 // A run need not be on a task: startPrompt runs a prompt typed in the web UI's Machines dialog as it
 // is, in the home folder of this machine's user, to work on the machine itself. Such a run has no
-// task folder, so it leaves no record: it is in memory only, with the others.
+// task folder, so it leaves no record: it is kept with the others only (see above).
 //
 // AI_PERMISSION_MODE in .env picks the permission mode of a run: acceptEdits unless set; `default`
 // asks for edits too, `plan` has Claude plan first (the plan is asked about in the browser, as a
@@ -27,6 +29,11 @@
 //
 // Every run is started with Claude in Chrome (claude --chrome), so Claude can open pages in this
 // machine's Chrome, with the logins it has there, when the extension is installed.
+//
+// A run that is over can be gone on with (continueRun): what is typed under it in the browser is the
+// next message of its conversation, Claude Code started again on the same session (--resume). The
+// run is running again, its transcript grows on after the message (an item of its own, `user`), and
+// its record in the task folder is written anew once it is over again.
 //
 // The command line Claude Code is started with (its binary, as the SDK finds it, and the arguments the
 // SDK gives it; the prompt goes over stdin, so it is not in it) is the run's `command`, for the
@@ -41,8 +48,8 @@ const { TASK_FILE, PROMPT_FILE } = require('../utils/task');
 const { appendLog } = require('../utils/logfile');
 const { q, samePath, describeRun } = require('./task');
 const record = require('./record');
+const { createStore, recent } = require('./store');
 
-const RUNS_KEPT = 20;          // finished runs kept, oldest dropped first
 const RESULT_MAX = 4000;       // characters of a tool result kept in the transcript
 const SUMMARY_MAX = 4000;      // characters of a tool call's summary (a command, a plan, ...)
 const STDERR_MAX = 2000;       // characters of what claude last wrote to stderr kept, to say why it failed
@@ -69,9 +76,62 @@ const listeners = new Set();   // (event, data) => void, the browsers following 
 let logFile = null;
 let machine = os.hostname();   // this machine, as the records say where a run was (MACHINE_ID when there is one)
 
-function configure({ logFile: file, machine: name }) {
+let store = null;              // where the runs are kept on disk (ai/store.js), once configured with a folder
+
+// `runsDir` is the folder the runs are kept in (none: in memory only): those there are read, once.
+function configure({ logFile: file, machine: name, runsDir = null }) {
   logFile = file;
   if (name) machine = name;
+  if (runsDir && !store) {
+    store = createStore(runsDir);
+    restore();
+  }
+}
+
+// What is kept of a run on disk: what tells it, and its transcript.
+function stored(run) {
+  const { id, key, task, cwd, taskDir, command, after, files, input, status, startedAt, endedAt, error, items, model, sessionId, cost, billed, folder } = run;
+  return { id, key, task, cwd, taskDir, command, after, files, input, status, startedAt, endedAt, error, items, model, sessionId, cost, billed, folder };
+}
+
+// The runs kept on disk, read as the process starts, oldest first. One that was going is stopped: its
+// claude went with the process that ran it. It can be gone on with as any run that is over.
+function restore() {
+  const list = store.load().filter(r => r.task && typeof r.startedAt === 'number' && !runs.has(r.id));
+  for (const r of list.sort((a, b) => a.startedAt - b.startedAt)) {
+    const was = r.status;
+    const run = {
+      ...r,
+      items: Array.isArray(r.items) ? r.items : [],
+      pending: null,
+      abort: new AbortController(),
+      text: null,
+      done: null,
+      over: null,
+      stderr: ''
+    };
+    if (was === 'running') {
+      run.status = 'stopped';
+      run.endedAt = run.endedAt || Date.now();
+      run.error = 'tm was restarted while this ran.';
+      run.items = run.items.map(it => ((it.type === 'permission' && !it.decision) || (it.type === 'question' && !it.answers) ? { ...it, cancelled: true } : it));
+    }
+    runs.set(run.id, run);
+    if (was === 'running') store.save(run.id, () => stored(run));
+  }
+  prune();
+}
+
+// Every event tells the disk too: a run's state is written at once, its transcript within a moment.
+function keep(event, data) {
+  if (!store || !data) return;
+  if (event === 'remove') return store.remove(data.run);
+  const id = event === 'run' ? data.id : data.run;
+  const run = runs.get(id);
+  if (!run) return;
+  const get = () => (runs.get(id) === run ? stored(run) : null);
+  if (event === 'run') store.save(id, get);
+  else store.later(id, get);
 }
 
 function log(run, text) {
@@ -83,6 +143,7 @@ function log(run, text) {
 }
 
 function emit(event, data) {
+  keep(event, data);
   for (const fn of listeners) {
     try { fn(event, data); } catch (e) { /* a dead listener is removed on close */ }
   }
@@ -164,10 +225,13 @@ function setItem(run, i, patch) {
   emit('item', { run: run.id, i, item: run.items[i] });
 }
 
-// Drop the oldest finished runs over RUNS_KEPT.
+// Drop the runs that are over and no longer recent: all but the ten latest and those of the last 48
+// hours (ai/store.js recent, by when each ended).
 function prune() {
   const finished = [...runs.values()].filter(r => r.status !== 'running');
-  for (const r of finished.slice(0, Math.max(0, finished.length - RUNS_KEPT))) {
+  const kept = new Set(recent(finished, r => r.endedAt || r.startedAt));
+  for (const r of finished) {
+    if (kept.has(r)) continue;
     runs.delete(r.id);
     emit('remove', { run: r.id });
   }
@@ -246,15 +310,17 @@ function begin(init) {
     sessionId: null,
     cost: null,        // what the run's tokens would cost at API prices, from the result: an estimate
     billed: false,     // whether that is paid: Claude Code used with an API key, not a claude.ai login
+    folder: null,      // its record in the task folder, once written: written anew when the run is gone on with
     abort: new AbortController(),
     text: null,        // the index of the text item being streamed, while one is
-    done: null         // resolves the input stream, which ends the session, when the run is over
+    done: null,        // resolves the input stream, which ends the session, when the run is over
+    over: null         // settles once the claude of the last turn is gone (see continueRun)
   };
   runs.set(run.id, run);
   prune();
   emit('run', publicRun(run));
   log(run, `start: ${run.task.free ? 'prompt' : run.task.id} ${run.task.title} in ${run.cwd} (${permissionMode()}${run.after ? `, after: ${run.after}` : ''})`);
-  loop(run, run.input).catch(e => log(run, `loop: ${e.stack || e.message}`));
+  run.over = loop(run, run.input).catch(e => log(run, `loop: ${e.stack || e.message}`));
   return run;
 }
 
@@ -271,8 +337,8 @@ function end(run, status, error = null) {
   if (run.taskDir) {
     try {
       const { files, ...pub } = publicRun(run, true);  // the files go beside run.json, not in it
-      const folder = record.saveRun(run.taskDir, { ...pub, input: run.input, machine }, files);
-      log(run, `recorded in ${folder}`);
+      run.folder = record.saveRun(run.taskDir, { ...pub, input: run.input, machine }, files, run.folder);
+      log(run, `recorded in ${run.folder}`);
     } catch (e) {
       log(run, `cannot record the run: ${e.message}`);
     }
@@ -300,9 +366,40 @@ function spawnClaude(run) {
   };
 }
 
+// Go on with a run that is over: `prompt` is the next message of its conversation, for Claude Code
+// started again on the run's session. The run is running again, as when it began. 409 while it still
+// goes, when it has no session (it failed before it had one), or while its task has another run going.
+function continueRun(id, prompt) {
+  const run = getRun(id);
+  const text = String(prompt || '').trim();
+  if (!text) throw httpError(400, 'Missing prompt.');
+  if (run.status === 'running') throw httpError(409, 'This run is still going.');
+  if (!run.sessionId) throw httpError(409, 'This run has no conversation to go on with.');
+  for (const r of runs.values()) {
+    if (r !== run && r.status === 'running' && r.key === run.key) throw httpError(409, 'Claude Code is already running on this task.');
+  }
+  run.status = 'running';
+  run.endedAt = null;
+  run.error = null;
+  run.abort = new AbortController();
+  run.text = null;
+  run.stderr = '';
+  addItem(run, { type: 'user', text });
+  emit('run', publicRun(run));
+  log(run, `continue: session ${run.sessionId}`);
+  // Once the claude of the turn before is gone (it ends a moment after its result, and would end
+  // this turn with itself otherwise); not at all when the run was stopped meanwhile.
+  const abort = run.abort;
+  run.over = Promise.resolve(run.over)
+    .then(() => (run.status === 'running' && run.abort === abort ? loop(run, text, run.sessionId) : null))
+    .catch(e => log(run, `loop: ${e.stack || e.message}`));
+  return run;
+}
+
 // The session itself: Claude Code started with the prompt as the first (and only) user message, its
-// messages read into the transcript until the result.
-async function loop(run, prompt) {
+// messages read into the transcript until the result. With `resume` (a session's id), the session
+// gone on with: the prompt is its next message.
+async function loop(run, prompt, resume = null) {
   let query;
   try {
     ({ query } = await loadSdk());
@@ -314,23 +411,31 @@ async function loop(run, prompt) {
 
   // Streaming input: the one message, then the stream is kept open until the run is over, since
   // closing it would take back a question still waiting for its answer.
-  const finished = new Promise(resolve => { run.done = resolve; });
+  let endInput;
+  const finished = new Promise(resolve => { endInput = resolve; });
+  run.done = endInput;
   async function* input() {
     yield { type: 'user', message: { role: 'user', content: prompt }, parent_tool_use_id: null, session_id: '' };
     await finished;
   }
+
+  // This turn is the run's while its abort controller is: a run gone on with has a new one, and the
+  // end of the turn before (its claude ends a moment after its result) is not the run's then.
+  const turn = run.abort;
+  const mine = () => run.status === 'running' && run.abort === turn;
 
   const mode = permissionMode();
   const q = query({
     prompt: input(),
     options: {
       cwd: run.cwd,
+      ...(resume ? { resume } : {}),
       additionalDirectories: !run.taskDir || samePath(run.cwd, run.taskDir) ? [] : [run.taskDir],
       permissionMode: mode,
       ...(mode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
       extraArgs: { chrome: null },
       canUseTool: (name, toolInput, opts) => ask(run, name, toolInput, opts),
-      abortController: run.abort,
+      abortController: turn,
       includePartialMessages: true,
       systemPrompt: { type: 'preset', preset: 'claude_code' },
       title: `tm ${[run.task.id, run.task.title].filter(Boolean).join(' ')}`,
@@ -339,11 +444,11 @@ async function loop(run, prompt) {
   });
 
   try {
-    for await (const msg of q) handle(run, msg);
-    if (run.status === 'running') end(run, 'done');
+    for await (const msg of q) if (run.abort === turn) handle(run, msg);
+    if (mine()) end(run, 'done');
   } catch (e) {
-    if (run.status === 'running') {
-      if (run.abort.signal.aborted) {
+    if (mine()) {
+      if (turn.signal.aborted) {
         end(run, 'stopped');
       } else {
         // what claude said last on stderr is the reason, when the error does not carry it
@@ -354,7 +459,7 @@ async function loop(run, prompt) {
       }
     }
   } finally {
-    if (run.done) run.done();
+    endInput();
   }
 }
 
@@ -498,4 +603,4 @@ function stopRun(id) {
   return run;
 }
 
-module.exports = { configure, subscribe, listRuns, publicRun, startRun, startPrompt, answerRun, stopRun, summarizeTool, FREE_KEY, TITLE_MAX };
+module.exports = { configure, subscribe, listRuns, publicRun, startRun, startPrompt, continueRun, answerRun, stopRun, summarizeTool, FREE_KEY, TITLE_MAX };

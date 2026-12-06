@@ -17,6 +17,10 @@ const REFRESH_MS = 5000; // how often the machines are asked for while the dialo
 const COMMANDS = ["restart", "start", "stop", "push", "pull", "status"];
 const PICKED_KEY = "machines.picked"; // the names of the machines ticked, kept for the next time
 const SHOWN_MAX = 30; // how many commands the result area keeps, the latest
+// What a machine's sub items are: the latest RECENT_MAX things run on it, and every one of the last
+// RECENT_MS (as the machines keep their runs, see ai/store.js); one still going is always among them.
+const RECENT_MAX = 10;
+const RECENT_MS = 48 * 60 * 60 * 1000;
 
 // What a command printed, as plain text: no colour codes, a line rewritten in place as lines.
 const plain = (text) =>
@@ -31,6 +35,44 @@ function readPicked() {
   } catch (e) {
     return null;
   }
+}
+
+// Under a run that is over, in the right side: a box to go on with its conversation. Enter sends what
+// is typed (⌘ / ctrl + enter, or shift + enter, makes a new line) as the run's next message
+// (onSend(text), resolving to whether it was taken: the box is emptied then).
+function Continue({ onSend }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    if (busy || !text.trim()) return;
+    setBusy(true);
+    try {
+      if (await onSend(text)) setText("");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <TextArea
+      value={text}
+      className={styles.continue}
+      placeholder={t("machines.continueHint")}
+      minHeight={44}
+      aria-label={t("machines.continue")}
+      disabled={busy}
+      onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          if (!document.execCommand("insertText", false, "\n")) e.currentTarget.setRangeText("\n", e.currentTarget.selectionStart, e.currentTarget.selectionEnd, "end");
+        } else if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          send();
+        }
+      }}
+    />
+  );
 }
 
 // The machines and what Claude Code runs on them, opened from the header ("Machine runs"): the prompt
@@ -55,7 +97,7 @@ function readPicked() {
 // id, see useRuns: the prompts of this dialog, the runs on a task and those in a space, from the new
 // task dialog's Execute, each under the machine it is on, its `machine`), named `❯ <the task's title,
 // or the prompt's first line>`, and the tm commands (`commands`, by id, with what each printed so
-// far), named `$ tm restart`. One still going has a mark at its right end, one that failed is red;
+// far), named `$ tm restart`; of them, the ten latest and those of the last 48 hours. One still going has a mark at its right end, one that failed is red;
 // when it was run is at the right end of its row, and how it went is in its tip, after the work and
 // repository of a run that is in one. A machine that has runs but does not sync with this server
 // (the server itself, whose own tasks run on it) has a row too, after the others: its name only,
@@ -70,7 +112,9 @@ function readPicked() {
 // goes at its right end; a run going has a stop button there (onStop(run)). Under a command's line,
 // what it prints as it prints it, as the terminal there does. Under a run's line, its transcript as
 // it grows, as the run dialog shows a task's: Claude's text, the tools it calls, and what it asks,
-// answered right there (onAnswer(run, body)). The side follows its end while it is scrolled to the
+// answered right there (onAnswer(run, body)). Under a run that is over (and has a session), a box to
+// go on with its conversation (see Continue; onContinue(run, text), resolving to whether it was
+// taken): the run is running again, what was typed an item of its transcript. The side follows its end while it is scrolled to the
 // end. What was just run shows: on the machine picked when it is one of those run on, else on the
 // first of them. A machine that refuses a command says so in a sub item of its own; one whose tm is
 // older sends no output, and its command stays "running".
@@ -80,7 +124,7 @@ function readPicked() {
 // in touch has a cross at the right end of its row, which forgets it once confirmed (DELETE
 // /api/ai/machines/<name>): gone for good, it would stay in the list otherwise. onForget(name) then
 // tells the page, whose tree named the machine beside the folders it synced.
-export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, onAnswer, onForget, onClose }) {
+export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, onAnswer, onContinue, onForget, onClose }) {
   const { t } = useTranslation();
   const [machines, setMachines] = useState(null); // null until first answered
   const [error, setError] = useState("");
@@ -226,7 +270,12 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
       add({ kind: "command", key: c.id, machine: c.machine, at: c.startedAt, command: `tm ${c.command}`, c });
     }
     for (const x of refused) add({ kind: "refused", ...x });
-    for (const list of Object.values(by)) list.sort((a, b) => b.at - a.at);
+    const now = Date.now();
+    const going = (x) => (x.kind === "run" ? isGoing(x.run) : x.kind === "command" && !x.c.done);
+    for (const [name, list] of Object.entries(by)) {
+      list.sort((a, b) => b.at - a.at);
+      by[name] = list.filter((x, i) => i < RECENT_MAX || now - x.at <= RECENT_MS || going(x));
+    }
     return by;
   }, [runs, commands, refused]);
   // The machine picked in the list (a click on its row, or on one of its sub items), and the one thing
@@ -491,6 +540,14 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
                         <div className={styles.runBody}>
                           <RunItems run={shown.run} onAnswer={(body) => onAnswer(shown.run, body)} />
                         </div>
+                      )}
+                      {shown.kind === "run" && !isGoing(shown.run) && shown.run.sessionId && onContinue && (
+                        <Continue
+                          onSend={(text) => {
+                            stick.current = true; // what comes of it is followed
+                            return onContinue(shown.run, text);
+                          }}
+                        />
                       )}
                       {shown.kind === "command" && shown.c.text && <pre className={styles.entryText}>{plain(shown.c.text)}</pre>}
                     </div>

@@ -2,7 +2,7 @@
 // pushes from taskmgrd (server/sync.js), a task of a pushed copy is run where its tasks, the source
 // code and the claude login are: on the machine that pushed it, by its taskmgrd (ai/runner.js, with
 // AI_RUNNER=1 in its .env). That runner keeps one connection open here (GET /api/sync/ai/commands in
-// server/ai/ai.js) and gets the browsers' commands over it: run, prompt, answer, stop, forget, tm (a tm command, whose output comes back as `tm` events),
+// server/ai/ai.js) and gets the browsers' commands over it: run, prompt, continue, answer, stop, forget, tm (a tm command, whose output comes back as `tm` events),
 // and three that are not about Claude Code, for the browser that is on that machine: open (a folder, in
 // its file manager), code (a repository's source code, in its VS Code) and calendar (a new event in its Apple Calendar). Every taskmgrd keeps that
 // connection, so those and tm reach a machine without AI_RUNNER=1 too (`linked`); the runs need it
@@ -15,13 +15,15 @@
 //
 // Every command is acknowledged (an `ack` event carrying the command's id: ok, or the error to show);
 // command() resolves on it, or rejects when the machine refuses, is not connected, or does not answer
-// in time. Everything is in memory: a restart forgets the runs, and each runner sends them again
-// (its snapshot) when it connects.
+// in time. The runs and the tm commands are kept on disk too (ai/store.js; the folders are given to
+// configure), so a restart finds them again, those of a machine that is not connected included; each
+// runner sends its runs again (its snapshot) when it connects, which brings them up to date.
 const crypto = require('crypto');
 
 const { PROMPT_FILE } = require('../utils/task');
 const { FREE_KEY, TITLE_MAX } = require('./session');
 const { TM_COMMANDS, tmCommandOf } = require('../utils/tmcommand');
+const { createStore, recent } = require('./store');
 
 const ACK_MS = 15 * 1000;   // how long a machine has to acknowledge a command
 const CALENDAR_MS = 45 * 1000;  // a new event: Calendar is started and scripted first (utils/calendar.js)
@@ -42,7 +44,50 @@ function httpError(status, message) {
   return e;
 }
 
+let runStore = null;       // where the runs are kept on disk (ai/store.js), once configured
+let commandStore = null;   // and the tm commands
+
+// `runsDir` and `commandsDir` are the folders the runs and the tm commands are kept in: those there
+// are read, once. Of each machine, the runs kept are the ten latest and those of the last 48 hours; a
+// run that was only asked for (queued) when the server stopped is dropped, its command went with it.
+function configure({ runsDir, commandsDir }) {
+  if (runsDir && !runStore) {
+    runStore = createStore(runsDir);
+    const list = runStore.load().filter(r => r.machine && r.task && typeof r.startedAt === 'number');
+    const byMachine = new Map();
+    for (const r of list) byMachine.set(r.machine, [...(byMachine.get(r.machine) || []), r]);
+    const kept = new Set([...byMachine.values()].flatMap(rs => recent(rs.filter(r => r.status !== 'queued'), r => r.endedAt || r.startedAt)));
+    for (const r of list.sort((a, b) => a.startedAt - b.startedAt)) {
+      if (!kept.has(r)) runStore.remove(r.id);
+      else if (!runs.has(r.id)) runs.set(r.id, { ...r, items: Array.isArray(r.items) ? r.items : [] });
+    }
+  }
+  if (commandsDir && !commandStore) {
+    commandStore = createStore(commandsDir);
+    const list = commandStore.load().filter(c => c.machine && typeof c.startedAt === 'number');
+    for (const c of list.sort((a, b) => a.startedAt - b.startedAt)) if (!commands.has(c.id)) keepCommand(c);
+  }
+}
+
+// Every event tells the disk too: a run's state is written at once, its transcript and what a
+// command prints within a moment.
+function keep(event, data) {
+  if (!data) return;
+  if (event === 'command') {
+    const c = commands.get(data.id);
+    if (commandStore && c) commandStore.later(c.id, () => (commands.get(c.id) === c ? c : null));
+    return;
+  }
+  if (!runStore) return;
+  if (event === 'remove') return runStore.remove(data.run);
+  const id = event === 'run' ? data.id : data.run;
+  const get = () => runs.get(id) || null;
+  if (event === 'run') runStore.save(id, get);
+  else runStore.later(id, get);
+}
+
 function emit(event, data) {
+  keep(event, data);
   for (const fn of listeners) {
     try { fn(event, data); } catch (e) { /* a dead listener is removed on close */ }
   }
@@ -230,6 +275,15 @@ async function answerRun(id, pendingId, body) {
   return runs.get(id) || run;
 }
 
+// Go on with a run that is over, on its machine (see session.continueRun): `prompt` is the next
+// message of its conversation.
+async function continueRun(id, prompt) {
+  const run = getRun(id);
+  if (run.status === 'running' || run.status === 'queued') throw httpError(409, 'This run is still going.');
+  await command(run.machine, { type: 'continue', run: id, prompt: String(prompt || '') });
+  return runs.get(id) || run;
+}
+
 // Stop the run on its machine. A queued run the machine does not know of is just over.
 async function stopRun(id) {
   const run = getRun(id);
@@ -284,6 +338,7 @@ function keepCommand(c) {
   for (const id of commands.keys()) {
     if (commands.size <= COMMANDS_MAX) break;
     commands.delete(id);
+    if (commandStore) commandStore.remove(id);
   }
 }
 
@@ -400,4 +455,4 @@ function receive(machine, events) {
   }
 }
 
-module.exports = { subscribe, listRuns, publicRun, has, isConnected, isLinked, connected, connect, receive, startRun, startPrompt, answerRun, stopRun, forgetRecord, tmCommand, listCommands, openFolder, openCode, newEvent };
+module.exports = { configure, subscribe, listRuns, publicRun, has, isConnected, isLinked, connected, connect, receive, startRun, startPrompt, continueRun, answerRun, stopRun, forgetRecord, tmCommand, listCommands, openFolder, openCode, newEvent };

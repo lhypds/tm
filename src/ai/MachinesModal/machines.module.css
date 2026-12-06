@@ -327,6 +327,13 @@
   line-height: 1.5;
 }
 
+/* Under a run that is over: the box to go on with its conversation. */
+.continue {
+  flex: none;
+  height: 44px;
+  margin-top: 8px;
+}
+
 /* What it printed, as it was: a line wider than the area (pm2's table) is not folded, the text
    scrolls sideways. */
 .entryText {

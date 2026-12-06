@@ -25,6 +25,8 @@
 //                                    the `command` events that carry what it prints
 //   POST   /api/ai/runs/:id/answer   { pending, decision } or { pending, answers }: answer the run's question; { run }
 //   POST   /api/ai/runs/:id/stop     stop the run; { run }
+//   POST   /api/ai/runs/:id/continue { prompt }: go on with a run that is over, `prompt` the next message of its
+//                                    conversation (Claude Code is started again on its session); { run }
 //   GET    /api/ai/saved/:folder     ?work&repository&rel: a run's record in the task folder (see ai/record.js); { run }
 //   DELETE /api/ai/saved/:folder     ?work&repository&rel: remove that record; { ok: true }
 //
@@ -62,6 +64,7 @@ const remote = require('../../ai/remote');
 const record = require('../../ai/record');
 const { analyze } = require('../../ai/analyze');
 const { appendLog } = require('../../utils/logfile');
+const { DEFAULT_DATA_DIR } = require('../config');
 
 const KEEP_MS = 25 * 1000;  // a comment this often keeps an event stream open
 
@@ -101,7 +104,10 @@ function eventStream(req, res, onClose) {
 // this server, [{ name, seenAt, online }] (server/sync.js allMachines), for GET /api/ai/machines, and
 // `forgetMachine(name)` forgets one of them (server/sync.js forgetMachine).
 function createAiApp({ config, logFile, machine, locate = () => ({ remote: false, machine: null }), machines = () => [], forgetMachine = () => {} }) {
-  session.configure({ logFile, machine });
+  // the runs are kept on disk: this machine's, those of the other machines, and the tm commands given to them
+  const runsDir = path.join(DEFAULT_DATA_DIR, 'runs');
+  session.configure({ logFile, machine, runsDir: path.join(runsDir, 'server') });
+  remote.configure({ runsDir: path.join(runsDir, 'remote'), commandsDir: path.join(runsDir, 'commands') });
   const app = express.Router();
 
   // The space a request names, as the task APIs do (work, repository "" for the common tasks).
@@ -267,6 +273,14 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const pending = String(body.pending || '');
     if (remote.has(id)) return res.json({ run: remote.publicRun(await remote.answerRun(id, pending, body)) });
     res.json({ run: session.publicRun(session.answerRun(id, pending, body)) });
+  });
+
+  app.post('/api/ai/runs/:id/continue', async (req, res) => {
+    const id = String(req.params.id);
+    const prompt = req.body?.prompt;
+    if (typeof prompt !== 'string' || !prompt.trim()) throw httpError(400, 'Missing prompt.');
+    if (remote.has(id)) return res.json({ run: remote.publicRun(await remote.continueRun(id, prompt)) });
+    res.json({ run: session.publicRun(session.continueRun(id, prompt)) });
   });
 
   app.post('/api/ai/runs/:id/stop', async (req, res) => {

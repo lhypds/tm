@@ -13,7 +13,7 @@ export const isMachineRun = (r) => !!r?.task?.free && !r.task.work;
 // The runs of Claude Code (see ai/session.js), followed live over the server's event stream for as
 // long as the page is open: `runs` is every run the server has, by id, each with its transcript
 // (`items`) and its `pending` question. runFor(task) is the latest run of a task of the list (by
-// its space and rel), start / answer / stop act on one (an error shows as a toast); start(task, after,
+// its space and rel), start / answer / goOn / stop act on one (an error shows as a toast); start(task, after,
 // machine) takes what Claude should do with its changes once done ("push", "pr" or null, see
 // api.startRun) and, for a folder two machines sync, the one to run on (null: the server picks).
 // startOn(machine, prompt) starts a run on no task, on a machine (the Machines dialog);
@@ -155,6 +155,18 @@ export default function useRuns({ onAsk, onEnd } = {}) {
     }
   }, []);
 
+  // Go on with a run that is over, `prompt` the next message of its conversation (see
+  // api.continueRun): whether it was taken.
+  const goOn = useCallback(async (run, prompt) => {
+    try {
+      put((await api.continueRun(run.id, prompt)).run);
+      return true;
+    } catch (e) {
+      failed(e);
+      return false;
+    }
+  }, []);
+
   const stop = useCallback(async (run) => {
     try {
       put((await api.stopRun(run.id)).run);
@@ -171,5 +183,5 @@ export default function useRuns({ onAsk, onEnd } = {}) {
     [runs],
   );
 
-  return { runs, commands, going: goingRuns, runFor, start, startOn, startIn, answer, stop };
+  return { runs, commands, going: goingRuns, runFor, start, startOn, startIn, answer, goOn, stop };
 }

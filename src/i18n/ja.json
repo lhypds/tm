@@ -494,6 +494,8 @@
     "none": "このサーバーと同期しているマシンはまだありません",
     "output": "実行結果",
     "outputHint": "/コマンドが各マシンで出力した内容がここに表示されます。",
+    "continue": "この会話を続ける",
+    "continueHint": "この会話を続ける。Enter で送信、⌘ / ctrl + enter で改行。",
     "commandDone": "完了",
     "commandFailed": "失敗（終了コード {{code}}）",
     "commandLost": "これ以上の出力なし",

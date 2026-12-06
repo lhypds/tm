@@ -494,6 +494,8 @@
     "none": "还没有机器与这台服务器同步",
     "output": "执行结果",
     "outputHint": "/命令在各台机器上的输出会显示在这里。",
+    "continue": "继续这次对话",
+    "continueHint": "继续这次对话。Enter 发送；⌘ / ctrl + enter 换行。",
     "commandDone": "完成",
     "commandFailed": "失败（退出码 {{code}}）",
     "commandLost": "没有更多输出",
