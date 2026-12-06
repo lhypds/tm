@@ -338,10 +338,11 @@
   margin-top: 8px;
 }
 
-.promptWrap[data-over="true"],
-.continueWrap[data-over="true"] {
+/* While files are dragged over a box: a dashed grey line just inside its text, as in the task dialog. */
+.promptWrap[data-over="true"] .prompt,
+.continueWrap[data-over="true"] .continue {
   outline: var(--line) dashed var(--muted);
-  outline-offset: 2px;
+  outline-offset: -5px;
 }
 
 .continue {
