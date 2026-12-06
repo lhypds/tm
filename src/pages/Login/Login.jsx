@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "@components";
 import { useAuth, rememberedUsername } from "@store";
+import { track } from "@utils/track";
 import styles from "./login.module.css";
 
 // The gap between the message under the field and the way out of the step at the end of it: an
@@ -49,6 +50,7 @@ export default function Login() {
     setError("");
     try {
       await login(name, password);
+      track("login");
       // Dismiss a mobile keyboard before the page gives way to the workspace.
       document.activeElement?.blur();
     } catch (err) {

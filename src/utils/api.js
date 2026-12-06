@@ -1,4 +1,5 @@
 import { getHere } from "./here";
+import { tracked } from "./track";
 
 // Fired on window when the server answers that there is no session any more (it restarted, or
 // the cookie expired). The auth store listens and takes the app back to the login page.
@@ -148,11 +149,12 @@ export const updateTask = (space, rel, fields) => request("/api/task", json("PUT
 // The raw task file, as the terminal's editor sees it.
 export const getTaskText = (space, rel) => request(`/api/task/text?${q({ ...sp(space), rel })}`);
 
-export const saveTaskText = (space, rel, text) => request("/api/task/text", json("PUT", { ...sp(space), rel, text }));
+export const saveTaskText = (space, rel, text) => request("/api/task/text", json("PUT", { ...sp(space), rel, text })).then(tracked("save_task"));
 
-export const createTaskText = (space, dir, text) => request("/api/tasks/text", json("POST", { ...sp(space), dir, text }));
+export const createTaskText = (space, dir, text) => request("/api/tasks/text", json("POST", { ...sp(space), dir, text })).then(tracked("create_task"));
 
-export const setStatus = (space, rel, status) => request("/api/task/status", json("POST", { ...sp(space), rel, status }));
+export const setStatus = (space, rel, status) =>
+  request("/api/task/status", json("POST", { ...sp(space), rel, status })).then(tracked("set_status", { status }));
 
 // Move a task into `into`, another task's rel (as its subtask) or a folder of tasks ("" the root),
 // in its own space or, with `to`, in that space.
@@ -162,7 +164,7 @@ export const moveTask = (space, rel, into, to) =>
 // Open the task's folder in the OS file manager, as openSpaceFolder does a space's.
 export const openInFileManager = (space, rel) => request("/api/task/open", json("POST", { ...sp(space), rel, ...here() }));
 
-export const deleteTask = (space, rel) => request(`/api/task?${q({ ...sp(space), rel })}`, { method: "DELETE" });
+export const deleteTask = (space, rel) => request(`/api/task?${q({ ...sp(space), rel })}`, { method: "DELETE" }).then(tracked("delete_task"));
 
 // Upload one File into a task folder; resolves to the task's files after the upload.
 export const uploadFile = (space, rel, file) =>
@@ -170,7 +172,7 @@ export const uploadFile = (space, rel, file) =>
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: file,
-  });
+  }).then(tracked("upload_file"));
 
 export const deleteFile = (space, rel) => request(`/api/file?${q({ ...sp(space), rel })}`, { method: "DELETE" });
 
