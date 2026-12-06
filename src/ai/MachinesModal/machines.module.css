@@ -171,7 +171,7 @@
 .rightHead {
   flex: none;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   min-width: 0;
   padding: 8px 12px;
@@ -194,6 +194,14 @@
 .rightStatus[data-command="true"] {
   font-size: 12px;
   user-select: text;
+  cursor: pointer;
+}
+
+/* Clicked: whole, on as many lines as it takes. */
+.rightStatus[data-full="true"] {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* On a narrow screen the two sides are one over the other. */

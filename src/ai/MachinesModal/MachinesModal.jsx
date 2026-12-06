@@ -59,8 +59,10 @@ function readPicked() {
 // its tip.
 //
 // On the right the machine picked: its name and, when a run of Claude is shown, the command line
-// Claude Code was started with there (the run's `command`: the binary's path and its arguments, whole
-// in its tip; a machine that takes the / commands only says that instead), then one thing run on it, never several: the sub item clicked, or, after a click on the
+// Claude Code was started with there (the run's `command`: the binary's path and its arguments, cut
+// to the row's width until clicked, then whole, on as many lines as it takes; a machine
+// that takes the / commands only says that instead), then one thing run on it, never several: the
+// sub item clicked, or, after a click on the
 // machine's own row and to begin with, the last one run. Its line says when and what, with how it
 // goes at its right end; a run going has a stop button there (onStop(run)). Under a command's line,
 // what it prints as it prints it, as the terminal there does. Under a run's line, its transcript as
@@ -93,6 +95,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
   // last one, so what is run next shows by itself).
   const [selected, setSelected] = useState(null);
   const [refused, setRefused] = useState([]); // the commands a machine refused: { key, machine, command, at, error }
+  const [fullCommand, setFullCommand] = useState(false); // the command line beside the machine's name is shown whole (a click on it)
   const outRef = useRef(null);
   const stick = useRef(true); // the result area is at its end, and follows it
 
@@ -417,7 +420,16 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
                   <div className={styles.rightHead}>
                     <span className={styles.rightName}>{sel.name}</span>
                     {headNote && (
-                      <span className={`muted ${styles.rightStatus}`} data-command={!!shownCommand} title={headNote}>
+                      <span
+                        className={`muted ${styles.rightStatus}`}
+                        data-command={!!shownCommand}
+                        data-full={!!shownCommand && fullCommand}
+                        title={headNote}
+                        onClick={() => {
+                          // a click, not the end of a selection (the command can be copied)
+                          if (shownCommand && !String(window.getSelection()).trim()) setFullCommand((v) => !v);
+                        }}
+                      >
                         {headNote}
                       </span>
                     )}
