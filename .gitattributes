@@ -1,0 +1,4 @@
+# Keep LF everywhere so Windows and WSL checkouts agree
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
