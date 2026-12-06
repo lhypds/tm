@@ -17,7 +17,13 @@ call :shim taskmgr cli.js || exit /b 1
 call :shim tm cli.js || exit /b 1
 
 echo Done. Commands available: taskmgr, tm
-goto :eof
+
+rem Start with Windows or not: start_with_windows_os.bat asks (up / down arrow keys). Whatever comes
+rem of it, the commands above are installed.
+echo.
+echo Start taskmgr (the web UI) with Windows?
+call "%~dp0start_with_windows_os.bat" || echo Not changed. Run start_with_windows_os.bat later to choose again.
+exit /b 0
 
 :shim
 (

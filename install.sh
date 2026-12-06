@@ -42,3 +42,11 @@ case ":$ORIG_PATH:" in
     echo "Run:  source ~/.bashrc   (or open a new terminal)"
     ;;
 esac
+
+# Start with the OS or not: start_with_os.sh asks (up / down arrow keys), when there is someone to ask.
+# Whatever comes of it, the commands above are installed.
+if [ -t 0 ] && [ -t 1 ]; then
+  echo
+  echo "Start taskmgr (the web UI) with the OS?"
+  ./start_with_os.sh || echo "Not changed. Run ./start_with_os.sh later to choose again."
+fi

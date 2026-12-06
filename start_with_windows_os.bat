@@ -17,20 +17,21 @@ if not "%~1"=="" (echo Usage: %~nx0 [--install ^| --remove] 1>&2 & exit /b 1)
 
 rem Ask "install" or "uninstall" (cmd cannot read arrow keys, PowerShell does): up / down (or k / j)
 rem move, enter chooses, q or esc cancels. Starts on the one that changes something. The exit code
-rem is 0 install, 1 uninstall, 2 cancel.
+rem is 10 install, 11 uninstall; anything else (cancel, or no console to read keys from) changes nothing.
 set "SEL=0"
 if exist "%LINK%" findstr /c:"%~dp0start_with_windows_os.bat" "%LINK%" >nul 2>&1 && set "SEL=1"
 if "%SEL%"=="1" (echo taskmgr starts with Windows now.) else (echo taskmgr does not start with Windows now.)
 echo Up / down to move, enter to choose, q to cancel:
-set "PS=$s=[int]$env:SEL; $o='Install: start taskmgr with Windows','Uninstall: do not start taskmgr with Windows';"
+set "PS=$ErrorActionPreference='Stop'; $s=[int]$env:SEL; $o='Install: start taskmgr with Windows','Uninstall: do not start taskmgr with Windows';"
 set "PS=%PS% while($true){ for($i=0;$i -lt 2;$i++){ if($i -eq $s){Write-Host ('> '+$o[$i]) -ForegroundColor Cyan}else{Write-Host ('  '+$o[$i])} };"
 set "PS=%PS% $k=[Console]::ReadKey($true).Key;"
 set "PS=%PS% if($k -eq 'UpArrow' -or $k -eq 'K'){$s=0}elseif($k -eq 'DownArrow' -or $k -eq 'J'){$s=1}"
-set "PS=%PS% elseif($k -eq 'Enter'){exit $s}elseif($k -eq 'Escape' -or $k -eq 'Q'){exit 2};"
+set "PS=%PS% elseif($k -eq 'Enter'){exit (10+$s)}elseif($k -eq 'Escape' -or $k -eq 'Q'){exit 12};"
 set "PS=%PS% [Console]::SetCursorPosition(0,[Console]::CursorTop-2) }"
 powershell -NoProfile -Command "%PS%"
-if errorlevel 2 (echo Cancelled, nothing changed. & goto :eof)
-if errorlevel 1 goto :remove
+if errorlevel 12 (echo Cancelled, nothing changed. & exit /b 0)
+if errorlevel 11 goto :remove
+if not errorlevel 10 (echo Cancelled, nothing changed. & exit /b 0)
 
 :install
 if not exist node_modules (echo node_modules\ not found - run setup.bat first 1>&2 & exit /b 1)
@@ -46,7 +47,7 @@ if not exist "%LINK%" (echo Cannot write %LINK% 1>&2 & exit /b 1)
 
 echo Wrote %LINK%
 echo taskmgr starts at your next login (nothing was started now: start.bat does that).
-goto :eof
+exit /b 0
 
 :remove
 rem Only the one that starts this folder's start.bat (another copy of taskmgr keeps its own).
@@ -55,4 +56,4 @@ findstr /c:"%~dp0start_with_windows_os.bat" "%LINK%" >nul 2>&1
 if errorlevel 1 (echo %LINK% starts another folder's taskmgr: left alone & goto :eof)
 del "%LINK%"
 echo Removed %LINK%
-goto :eof
+exit /b 0
