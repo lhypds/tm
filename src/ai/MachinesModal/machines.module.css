@@ -21,9 +21,10 @@
   align-items: flex-start;
 }
 
-/* The prompt: a couple of lines to begin with; its handle makes it taller or shorter. */
+/* The prompt: as low as it goes to begin with (the TextArea's minHeight in MachinesModal, a line);
+   its handle makes it taller. */
 .prompt {
-  height: 56px;
+  height: 40px;
 }
 
 /* Once run, the prompt is the placeholder of the emptied box (tab brings it back as text). */
