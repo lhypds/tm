@@ -1,4 +1,4 @@
-/* The Machines dialog (see MachinesModal): the prompt and the run button in the first row, and
+/* The Machines dialog (see MachinesModal): the prompt in the first row, and
    under it two sides filling the rest: the machines on the left, the runs of the one picked on the
    right. Its width is the Modal's (92% of the screen,
    so that on a phone it keeps clear of the edges), up to 960px, and it is 84% of the screen tall. */
@@ -14,17 +14,11 @@
   height: 100%;
 }
 
-/* The first row: the prompt, and the run button at its right, as tall as the prompt's first lines. */
+/* The first row: the prompt, as wide as the dialog (enter runs it). */
 .top {
   flex: none;
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-}
-
-.runButton.runButton {
-  flex: none;
-  height: 56px;
 }
 
 /* The prompt: a couple of lines to begin with; its handle makes it taller or shorter. */

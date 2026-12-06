@@ -38,9 +38,9 @@ function readPicked() {
 // AI_RUNNER=1 there: a machine that does not takes the / commands only, and says so),
 // and, on the right side, the runs started from here that are still going: when, what was asked and how it
 // goes, a click showing the run (onOpenRun(run)), a stop button at the right end (onStop(run)). Above
-// them the prompt and the run button: it starts Claude Code with that prompt on every machine ticked
+// them the prompt, which enter runs (⌘ / ctrl + enter, or shift + enter, makes a new line; there is no run button): it starts Claude Code with that prompt on every machine ticked
 // (onRun(machine, prompt), resolving to the run, or null when refused), on no task, in the home folder
-// there (⌘ / ctrl + enter runs too). One machine started: its run is shown at once. Once run, the
+// there. One machine started: its run is shown at once. Once run, the
 // prompt is emptied and stays as its placeholder (tab brings it back as text). `runs` is every run
 // the server has, by id (see useRuns); the ones of this dialog are those started from here (see
 // isMachineRun: on no task and in no space; a prompt run in a space, from the new task dialog's
@@ -52,7 +52,7 @@ function readPicked() {
 // through). While only "/" and the start of a name are typed, the commands that fit are listed
 // under the first line (↑ / ↓ move, enter or tab takes one, a click too).
 //
-// The dialog: the prompt and the run button in the first row, and under it two sides. On the left
+// The dialog: the prompt in the first row, and under it two sides. On the left
 // the machines, each with its tick (what the prompt runs on), its dot and "running" while something
 // of it goes; a click on one picks it (the first one to begin with). On the right the one picked:
 // its name and how it is in words (in touch since when, / commands only), its Claude runs still
@@ -266,7 +266,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
                 ref={promptRef}
                 value={prompt}
                 className={styles.prompt}
-                placeholder={sent || ""}
+                placeholder={sent || t("machines.promptHint")}
                 minHeight={40}
                 aria-label={t("machines.prompt")}
                 onChange={(e) => {
@@ -275,8 +275,9 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                    // a new line, as plain enter is elsewhere (shift + enter too, by itself): enter runs
                     e.preventDefault();
-                    run();
+                    if (!document.execCommand("insertText", false, "\n")) e.currentTarget.setRangeText("\n", e.currentTarget.selectionStart, e.currentTarget.selectionEnd, "end");
                   } else if (e.key === "Tab" && !e.shiftKey && !prompt && sent) {
                     e.preventDefault();
                     setPrompt(sent);
@@ -290,6 +291,9 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
                   } else if (options.length && (e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     take(options[optionIndex]);
+                  } else if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    run();
                   }
                 }}
               />
@@ -313,9 +317,6 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
                 </ul>
               )}
             </div>
-            <button type="button" className={`btn primary lg ${styles.runButton}`} disabled={!canRun} onClick={run} title={t("machines.runHint")}>
-              {t("machines.run")}
-            </button>
           </div>
 
           {error && <div className={styles.error}>{error}</div>}
