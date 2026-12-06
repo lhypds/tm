@@ -27,19 +27,25 @@
 //
 // Every run is started with Claude in Chrome (claude --chrome), so Claude can open pages in this
 // machine's Chrome, with the logins it has there, when the extension is installed.
+//
+// The command line Claude Code is started with (its binary, as the SDK finds it, and the arguments the
+// SDK gives it; the prompt goes over stdin, so it is not in it) is the run's `command`, for the
+// browser to show: claude is started here (spawnClaude), as the SDK asks, to know it as it is.
 const crypto = require('crypto');
+const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const { TASK_FILE, PROMPT_FILE } = require('../utils/task');
 const { appendLog } = require('../utils/logfile');
-const { samePath, describeRun } = require('./task');
+const { q, samePath, describeRun } = require('./task');
 const record = require('./record');
 
 const RUNS_KEPT = 20;          // finished runs kept, oldest dropped first
 const RESULT_MAX = 4000;       // characters of a tool result kept in the transcript
 const SUMMARY_MAX = 4000;      // characters of a tool call's summary (a command, a plan, ...)
+const STDERR_MAX = 2000;       // characters of what claude last wrote to stderr kept, to say why it failed
 const TITLE_MAX = 80;          // characters of a prompt's first line kept as the title of its run
 const FREE_KEY = '~prompt/';   // what the key of a run on no task begins with, then its id: no task's key does
 
@@ -129,9 +135,9 @@ function summarizeTool(name, input) {
 // `files` are the task's own files as the run was given them ({ "task.txt": text, "prompt.txt": text
 // | null }), for the run dialog to show while the run is not yet a record.
 function publicRun(run, withItems = false) {
-  const { id, task, cwd, taskDir, status, startedAt, endedAt, error, model, sessionId, cost, billed, after, files } = run;
+  const { id, task, cwd, taskDir, command, status, startedAt, endedAt, error, model, sessionId, cost, billed, after, files } = run;
   const pending = run.pending ? { id: run.pending.id, kind: run.pending.kind, i: run.pending.i } : null;
-  return { id, task, cwd, taskDir, status, startedAt, endedAt, error, pending, model, sessionId, cost, billed, after, files, ...(withItems ? { items: run.items } : {}) };
+  return { id, task, cwd, taskDir, command, status, startedAt, endedAt, error, pending, model, sessionId, cost, billed, after, files, ...(withItems ? { items: run.items } : {}) };
 }
 
 function listRuns(withItems = false) {
@@ -227,6 +233,8 @@ function startPrompt({ prompt, id = null, cwd = os.homedir(), title = '', work =
 function begin(init) {
   const run = {
     ...init,
+    command: null,     // the command line claude was started with, once it is (see spawnClaude)
+    stderr: '',        // the end of what claude wrote to stderr
     status: 'running',
     startedAt: Date.now(),
     endedAt: null,
@@ -272,6 +280,25 @@ function end(run, status, error = null) {
   if (run.done) run.done();
 }
 
+// Starts Claude Code for the SDK, as the SDK would itself (its spawnClaudeCodeProcess option): with
+// the binary and the arguments it gives, which are kept as the run's `command`. What claude writes to
+// stderr goes to the log, its end kept to say why a run failed.
+function spawnClaude(run) {
+  return ({ command, args, cwd, env, signal }) => {
+    run.command = [command, ...args].map(q).join(' ');
+    emit('run', publicRun(run));
+    log(run, `command: ${run.command}`);
+    const child = spawn(command, args, { cwd, env, signal, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (data) => {
+      run.stderr = (run.stderr + data).slice(-STDERR_MAX);
+      log(run, `claude: ${data}`);
+    });
+    child.stderr.on('error', () => { /* nothing more to read */ });
+    return child;
+  };
+}
+
 // The session itself: Claude Code started with the prompt as the first (and only) user message, its
 // messages read into the transcript until the result.
 async function loop(run, prompt) {
@@ -306,7 +333,7 @@ async function loop(run, prompt) {
       includePartialMessages: true,
       systemPrompt: { type: 'preset', preset: 'claude_code' },
       title: `tm ${[run.task.id, run.task.title].filter(Boolean).join(' ')}`,
-      stderr: (data) => log(run, `claude: ${data}`)
+      spawnClaudeCodeProcess: spawnClaude(run)
     }
   });
 
@@ -318,8 +345,11 @@ async function loop(run, prompt) {
       if (run.abort.signal.aborted) {
         end(run, 'stopped');
       } else {
-        addItem(run, { type: 'error', message: e.message });
-        end(run, 'failed', e.message);
+        // what claude said last on stderr is the reason, when the error does not carry it
+        const said = run.stderr.trim();
+        const message = said && !e.message.includes(said) ? `${e.message}\n${said}` : e.message;
+        addItem(run, { type: 'error', message });
+        end(run, 'failed', message);
       }
     }
   } finally {

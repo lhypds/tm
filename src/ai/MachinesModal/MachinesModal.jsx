@@ -58,8 +58,9 @@ function readPicked() {
 // end, one that failed is red; when it was run is at the right end of its row, and how it went is in
 // its tip.
 //
-// On the right the machine picked: its name and how it is in words (in touch since when, / commands
-// only), then one thing run on it, never several: the sub item clicked, or, after a click on the
+// On the right the machine picked: its name and, when a run of Claude is shown, the command line
+// Claude Code was started with there (the run's `command`: the binary's path and its arguments, whole
+// in its tip; a machine that takes the / commands only says that instead), then one thing run on it, never several: the sub item clicked, or, after a click on the
 // machine's own row and to begin with, the last one run. Its line says when and what, with how it
 // goes at its right end; a run going has a stop button there (onStop(run)). Under a command's line,
 // what it prints as it prints it, as the terminal there does. Under a run's line, its transcript as
@@ -240,13 +241,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
     if (going.length || Object.values(commands || {}).some((c) => c.machine === name && !c.done)) return { text: t("ai.running") };
     return null;
   };
-  // How the machine is, said in words: in touch or not and since when (as its dot's tip says), and
-  // what it can be given.
-  const statusOf = (m) => {
-    const when = m.seenAt ? formatDateTime(m.seenAt) : "";
-    const seen = m.online ? t("tree.machineOnline", { when }) : m.seenAt ? t("tree.machineOffline", { when }) : t("tree.machineUnknown");
-    return [seen, m.linked && !m.runner ? t("machines.commandsOnly") : ""].filter(Boolean).join(" · ");
-  };
+  // Beside the machine's name: the command line Claude Code was started with, for the run shown (a
+  // machine whose tm is older tells none); else that the machine takes the / commands only.
+  const shownCommand = (shown?.kind === "run" && shown.run.command) || "";
+  const headNote = shownCommand || (sel && sel.linked && !sel.runner ? t("machines.commandsOnly") : "");
   // The side follows its end, whatever grew (a transcript grows with every word), until scrolled up.
   useEffect(() => {
     const el = outRef.current;
@@ -418,7 +416,11 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
                 {sel && (
                   <div className={styles.rightHead}>
                     <span className={styles.rightName}>{sel.name}</span>
-                    <span className={`muted ${styles.rightStatus}`}>{statusOf(sel)}</span>
+                    {headNote && (
+                      <span className={`muted ${styles.rightStatus}`} data-command={!!shownCommand} title={headNote}>
+                        {headNote}
+                      </span>
+                    )}
                   </div>
                 )}
                 <div

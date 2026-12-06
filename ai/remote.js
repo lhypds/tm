@@ -196,6 +196,7 @@ async function queue(init, cmd) {
   const run = {
     ...init,
     cwd: null,
+    command: null,
     status: 'queued',
     startedAt: Date.now(),
     endedAt: null,

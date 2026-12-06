@@ -190,6 +190,12 @@
   white-space: nowrap;
 }
 
+/* The command line Claude Code was started with: as a command, to be copied. */
+.rightStatus[data-command="true"] {
+  font-size: 12px;
+  user-select: text;
+}
+
 /* On a narrow screen the two sides are one over the other. */
 @media (max-width: 640px) {
   .panes {
