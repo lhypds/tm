@@ -65,6 +65,11 @@
   border-right: none;
 }
 
+/* A line between one machine (its row and its sub items) and the next. */
+.machines > li + li {
+  border-top: var(--line) solid var(--soft-line);
+}
+
 /* A machine: its tick and name, its dot, and what is to say of it; a click picks it. */
 .machine {
   display: flex;
