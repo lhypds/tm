@@ -99,8 +99,15 @@ Setup (installs dependencies, creates `.env` and `data/users.json` from the exam
 Run as a background service with pm2 (`pnpm add -g pm2`):  
 `./start.sh` start, `./stop.sh` stop, `./restart.sh` pull latest code, rebuild and restart. Each does the same to taskmgrd, the sync daemon, when `SYNC_SERVER` is set in `.env` (see [taskmgrd.md](taskmgrd.md)); leave it empty to run the web UI alone.  
 Once `tm` is installed (`./install.sh`), `tm start`, `tm stop` and `tm restart` run these scripts from any folder (the `.bat` ones on Windows), and `tm status` shows whether the web UI and taskmgrd are online under pm2 (see [Commands.md](Commands.md)).  
-On Windows: `setup.bat` once, then `start.bat`, `stop.bat`, `restart.bat` (taskmgrd too, when `SYNC_SERVER` is set in `.env`); `install.bat` / `uninstall.bat` add or remove the global commands. Paths in `taskmgr.json` are then Windows paths (`C:\code\...` or `C:/code/...`).  
+On Windows: `setup.bat` once, then `start.bat`, `stop.bat`, `restart.bat` (taskmgrd too, when `SYNC_SERVER` is set in `.env`); `install.bat` adds the global commands. Paths in `taskmgr.json` are then Windows paths (`C:\code\...` or `C:/code/...`).  
 Then open the printed URL (default `http://127.0.0.1:3456/`).  
+
+Start with the OS:  
+`./start_with_os.sh` asks whether to install or uninstall (up / down arrow keys, enter to choose, `q` to cancel). Installed, `start.sh` runs at every login: a LaunchAgent on macOS (`~/Library/LaunchAgents/com.taskmgr.start.plist`), a systemd user service on Linux (`taskmgr.service`), or an `@reboot` crontab line where there is no systemd. On Windows `start_with_windows_os.bat` puts `taskmgr-start.cmd` in the Startup folder. Neither starts anything now. The `PATH` of the shell that ran it is saved for the start at login, so install again after changing the node version or moving the folder. `--install` and `--remove` do either without asking.  
+
+Uninstall:  
+`./uninstall.sh` (Windows: `uninstall.bat`) undoes what is outside the folder: the start with the OS, the pm2 apps (web UI and taskmgrd, stopped and dropped from pm2's list) and the global commands `taskmgr` / `tm`. The folder itself (`.env`, `taskmgr.json`, `data/`, `logs/`, the tasks), pm2, pnpm and `tasks/` in the global gitignore are left as they are.  
+
 The pm2 apps are in `ecosystem.config.cjs`: the web UI, named `PM2_NAME` in `.env` (default `taskmgr`), and `taskmgrd`.  
 
 For development (hot reload, production server without pm2), see [Develop.md](Develop.md).  
