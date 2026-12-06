@@ -35,7 +35,7 @@ import {
   CalendarIcon,
   MonitorIcon,
   PlaylistIcon,
-  SundialIcon,
+  ScheduleIcon,
   TaskIcon,
 } from "@components/icons";
 import { BOARD_STATUSES, boardStatus } from "@components/TaskBoard";
@@ -628,8 +628,8 @@ export default function Home({ all = false }) {
   // folder, a filter, a deleted task); j (or a wheel notch down) then starts from the first row.
   const selectedIndex = visible.findIndex((t) => t.key === selectedKey);
   const selected = visible[selectedIndex] || null;
-  // The right pane shows the scheduler: asked for (the sundial, t) while a task is selected; with
-  // none, it is what the pane shows until the task panel is asked for (`emptyTask`: the sundial
+  // The right pane shows the scheduler: asked for (its icon, t) while a task is selected; with
+  // none, it is what the pane shows until the task panel is asked for (`emptyTask`: its icon
   // or t again, for "No task selected"), which lasts until a task is selected. Not in the progress
   // view: there the pane says "No task selected" with none, and shows the scheduler only when asked.
   const [emptyTask, setEmptyTask] = useState(false);
@@ -1000,7 +1000,7 @@ export default function Home({ all = false }) {
   }
   // The right pane shows the scheduler (s) or the task (t). It is opened when it was folded,
   // unless `open` is false (t: what is in the pane changes, a folded pane stays folded).
-  // The scheduler opened (s, the sundial) lets the list's selection go: the task shaded in the list
+  // The scheduler opened (s, its icon) lets the list's selection go: the task shaded in the list
   // is from then on the one chosen in the scheduler.
   function showScheduler(on, open = true) {
     if (on && open) {
@@ -2335,7 +2335,7 @@ export default function Home({ all = false }) {
           <div className="segmented" role="group">
             {[
               [false, "scheduler.hide", "t", <TaskIcon key="i" />],
-              [true, "scheduler.show", "s", <SundialIcon key="i" />],
+              [true, "scheduler.show", "s", <ScheduleIcon key="i" />],
             ].map(([on, label, key, icon]) => {
               const chosen = detailOpen && scheduler === on;
               return (
