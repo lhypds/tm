@@ -495,7 +495,7 @@
     "runTitle": "机器运行",
     "prompt": "让 Claude 在这台机器上做什么？",
     "promptHint": "给 Claude 的 prompt，或 /命令。Enter 执行；⌘ / ctrl + enter 换行。",
-    "none": "还没有机器与这台服务器同步：在一台机器上启动 taskmgrd，并在 .env 里设 AI_RUNNER=1。",
+    "none": "还没有机器与这台服务器同步",
     "output": "执行结果",
     "outputHint": "/命令在各台机器上的输出会显示在这里。",
     "commandDone": "完成",

@@ -495,7 +495,7 @@
     "runTitle": "Machines Run",
     "prompt": "What should Claude do on the machine?",
     "promptHint": "A prompt for Claude, or a /command. Enter runs it; ⌘ / ctrl + enter makes a new line.",
-    "none": "No machine syncs with this server yet: start taskmgrd on one, with AI_RUNNER=1 in its .env.",
+    "none": "No machine syncs with this server yet",
     "output": "Result",
     "outputHint": "What a / command prints on the machines shows here.",
     "commandDone": "done",

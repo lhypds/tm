@@ -284,7 +284,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
                 value={prompt}
                 className={styles.prompt}
                 placeholder={sent || t("machines.promptHint")}
-                minHeight={40}
+                minHeight={68}
                 aria-label={t("machines.prompt")}
                 onChange={(e) => {
                   setPrompt(e.target.value);
@@ -338,11 +338,11 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
 
           {error && <div className={styles.error}>{error}</div>}
           {machines === null && !error && <div className="muted">{t("common.loading")}</div>}
-          {machines?.length === 0 && <div className={`muted ${styles.hint}`}>{t("machines.none")}</div>}
 
-          {machines?.length > 0 && (
+          {machines && (
             <div className={styles.panes}>
               <ul className={styles.machines}>
+                {machines.length === 0 && <li className={`muted ${styles.hint}`}>{t("machines.none")}</li>}
                 {machines.map((m) => (
                   <li key={m.name} className={styles.machine} data-ready={!!m.linked} data-selected={m.name === selName} onClick={() => setSelected(m.name)}>
                     <Checkbox checked={isPicked(m)} disabled={!m.linked} onChange={(on) => toggle(m, on)}>
@@ -391,7 +391,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
                     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
                   }}
                 >
-                  {feed.length === 0 && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
+                  {sel && feed.length === 0 && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
                   {feed.map((x, n) => {
                     if (x.kind === "run") {
                       const r = x.run;

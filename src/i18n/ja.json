@@ -495,7 +495,7 @@
     "runTitle": "マシン実行",
     "prompt": "このマシンで Claude に何をさせますか？",
     "promptHint": "Claude へのプロンプト、または /コマンド。Enter で実行、⌘ / ctrl + enter で改行。",
-    "none": "このサーバーと同期しているマシンはまだありません：マシンで .env を AI_RUNNER=1 にして taskmgrd を起動してください。",
+    "none": "このサーバーと同期しているマシンはまだありません",
     "output": "実行結果",
     "outputHint": "/コマンドが各マシンで出力した内容がここに表示されます。",
     "commandDone": "完了",
