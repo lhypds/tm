@@ -56,7 +56,7 @@
 /* The left side: the machines, one a row, in a frame as the right side's. */
 .machines {
   flex: none;
-  width: 240px;
+  width: 300px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -75,8 +75,7 @@
   cursor: pointer;
 }
 
-.machine:hover,
-.machine[data-selected="true"] {
+.machine:hover {
   background: var(--bg-hover);
 }
 
@@ -92,6 +91,59 @@
 
 .machine[data-ready="false"] .name {
   color: var(--muted);
+}
+
+/* A thing run on the machine, its sub item in the tree: what it is called on one line, under the
+   machine's name; a click shows it on the right. */
+.sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 10px 4px 30px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sub:hover,
+.sub[data-selected="true"] {
+  background: var(--bg-hover);
+}
+
+.sub[data-selected="true"] {
+  color: var(--fg);
+}
+
+.sub[data-tone="bad"] {
+  color: var(--err);
+}
+
+.subLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* When it was run, small at the right end: what tells two runs of the same command apart. */
+.subWhen {
+  flex: none;
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* Still going: a dot before the time, yellow while it waits for an answer. */
+.subMark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.sub[data-tone="warn"] .subMark {
+  background: var(--warn);
 }
 
 /* "running", at the right end of a machine's row while something of it goes. */
@@ -171,8 +223,8 @@
   height: 10px;
 }
 
-/* What was run on the machine picked, as a terminal's screen: Claude's runs with their transcripts
-   and what the tm commands print, filling the right side and scrolling in itself. */
+/* The one thing run that is picked, as a terminal's screen: a run of Claude with its transcript, or
+   what a tm command prints, filling the right side and scrolling in itself. */
 .output {
   flex: 1;
   min-height: 120px;
@@ -241,21 +293,6 @@
   color: var(--err);
   white-space: normal;
   word-break: break-word;
-}
-
-/* A run of Claude's first line: `❯` and what was asked, a click folding its transcript away or back. */
-.entryRun {
-  min-width: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Its transcript, under the line: the items of the run dialog's (see RunItems), one under the other. */

@@ -46,26 +46,28 @@ function readPicked() {
 // typed, the commands that fit are listed under the first line (↑ / ↓ move, enter or tab takes one,
 // a click too).
 //
-// On the left the machines that sync with this server (GET /api/ai/machines, asked again every few
-// seconds while open), each with its dot, a tick to run on it once its taskmgrd is connected (for a
-// prompt it has to run Claude Code too, AI_RUNNER=1 there: a machine that does not takes the /
-// commands only), and at the right end of its row "running" while something of it goes, or that it
-// waits for an answer. A click on one picks it (the first one to begin with).
+// On the left a tree: the machines that sync with this server (GET /api/ai/machines, asked again
+// every few seconds while open), each with its dot, a tick to run on it once its taskmgrd is
+// connected (for a prompt it has to run Claude Code too, AI_RUNNER=1 there: a machine that does not
+// takes the / commands only), and at the right end of its row "running" while something of it goes,
+// or that it waits for an answer. Under each machine, as its sub items, everything run on it from
+// this dialog that the server has, newest first, one a row: the runs of Claude (`runs` is every run
+// the server has, by id, see useRuns; the ones of this dialog are those on no task and in no space,
+// see isMachineRun), named `❯ <the prompt's first line>`, and the tm commands (`commands`, by id,
+// with what each printed so far), named `$ tm restart`. One still going has a mark at its right
+// end, one that failed is red; when it was run is at the right end of its row, and how it went is in
+// its tip.
 //
-// On the right the one picked: its name and how it is in words (in touch since when, / commands
-// only), then everything run on it from this dialog that the server has, oldest first, as a
-// terminal's screen: the runs of Claude (`runs` is every run the server has, by id, see useRuns;
-// the ones of this dialog are those on no task and in no space, see isMachineRun) and the tm
-// commands (`commands`, by id, with what each printed so far). Each has a line saying when and what
-// (`❯ <the prompt's first line>` or `$ tm restart`) with how it goes at its right end; a run going
-// has a stop button there (onStop(run)). Under a command's line, what it prints as it prints it, as
-// the terminal there does. Under a run's line, its transcript as it grows, as the run dialog shows a
-// task's: Claude's text, the tools it calls, and what it asks, answered right there (onAnswer(run,
-// body)); a click on the line folds it away or back (shown to begin with while the run goes, and
-// for the last thing run). The side follows its end while it is scrolled to the end. What was just
-// run shows: the machine picked stays when it is one of those run on, else the first of them is
-// picked. A machine that refuses a command says so in a line of its own; one whose tm is older
-// sends no output, and its command stays "running".
+// On the right the machine picked: its name and how it is in words (in touch since when, / commands
+// only), then one thing run on it, never several: the sub item clicked, or, after a click on the
+// machine's own row and to begin with, the last one run. Its line says when and what, with how it
+// goes at its right end; a run going has a stop button there (onStop(run)). Under a command's line,
+// what it prints as it prints it, as the terminal there does. Under a run's line, its transcript as
+// it grows, as the run dialog shows a task's: Claude's text, the tools it calls, and what it asks,
+// answered right there (onAnswer(run, body)). The side follows its end while it is scrolled to the
+// end. What was just run shows: on the machine picked when it is one of those run on, else on the
+// first of them. A machine that refuses a command says so in a sub item of its own; one whose tm is
+// older sends no output, and its command stays "running".
 //
 // The machine this computer is (see @utils/here: found by itself, where the browser lets the page
 // ask) says so beside its name, "this device": its folders are opened on it. A machine that is not
@@ -86,9 +88,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
   const [forgetting, setForgetting] = useState(null); // the name of the machine asked to be forgotten
   const [forgetBusy, setForgetBusy] = useState(false);
   const loadRef = useRef(null);
-  const [selected, setSelected] = useState(null); // the name of the machine whose runs the right side shows
+  // What the right side shows: { machine, key }, a machine and one of the things run on it (null: the
+  // last one, so what is run next shows by itself).
+  const [selected, setSelected] = useState(null);
   const [refused, setRefused] = useState([]); // the commands a machine refused: { key, machine, command, at, error }
-  const [folded, setFolded] = useState({}); // run id -> whether its transcript is shown, once its line was clicked
   const outRef = useRef(null);
   const stick = useRef(true); // the result area is at its end, and follows it
 
@@ -184,9 +187,9 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
     setSent(prompt);
     setPrompt("");
   };
-  // What was just run shows: the machine picked stays when it is one of those run on, else the first of them.
+  // What was just run shows: on the machine picked when it is one of those run on, else on the first of them.
   const showOneOf = (names) => {
-    if (names.length && !names.includes(selName)) setSelected(names[0]);
+    if (names.length) setSelected({ machine: names.includes(selName) ? selName : names[0], key: null });
   };
   const runCommand = async () => {
     const command = prompt.trim();
@@ -204,20 +207,32 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
     setRefused((list) => [...list, ...results.filter((r) => r.error)].slice(-SHOWN_MAX));
     showOneOf(results.map((r) => r.machine));
   };
-  // The machine picked in the list (a click on its row), whose runs the right side shows: the first
-  // one until one is picked, or when the one picked is gone.
-  const sel = (machines || []).find((m) => m.name === selected) || (machines || [])[0] || null;
+  // What was run on each machine, newest first: Claude's runs, the tm commands, and the commands it
+  // refused. They are the machine's sub items in the list.
+  const feeds = useMemo(() => {
+    const by = {};
+    const add = (x) => x.machine && (by[x.machine] ||= []).push(x);
+    for (const r of Object.values(runs || {})) {
+      if (isMachineRun(r)) add({ kind: "run", key: r.id, machine: r.machine, at: r.startedAt, run: r });
+    }
+    for (const c of Object.values(commands || {})) {
+      add({ kind: "command", key: c.id, machine: c.machine, at: c.startedAt, command: `tm ${c.command}`, c });
+    }
+    for (const x of refused) add({ kind: "refused", ...x });
+    for (const list of Object.values(by)) list.sort((a, b) => b.at - a.at);
+    return by;
+  }, [runs, commands, refused]);
+  // The machine picked in the list (a click on its row, or on one of its sub items), and the one thing
+  // run on it that the right side shows: the sub item clicked, else the last one run. The first
+  // machine until one is picked, or when the one picked is gone.
+  const sel = (machines || []).find((m) => m.name === selected?.machine) || (machines || [])[0] || null;
   const selName = sel ? sel.name : null;
-  // What was run on it, oldest first: Claude's runs, the tm commands, and the commands it refused.
-  const feed = [
-    ...Object.values(runs || {})
-      .filter((r) => isMachineRun(r) && r.machine === selName)
-      .map((r) => ({ kind: "run", key: r.id, at: r.startedAt, run: r })),
-    ...Object.values(commands || {})
-      .filter((c) => c.machine === selName)
-      .map((c) => ({ kind: "command", key: c.id, at: c.startedAt, command: `tm ${c.command}`, c })),
-    ...refused.filter((x) => x.machine === selName).map((x) => ({ kind: "refused", ...x })),
-  ].sort((a, b) => a.at - b.at);
+  const selFeed = (selName && feeds[selName]) || [];
+  const shown = selFeed.find((x) => x.key === selected?.key) || selFeed[0] || null;
+  const show = (machine, key) => {
+    stick.current = true;
+    setSelected({ machine, key });
+  };
   // What a machine's row says at its right end: that it waits for an answer, or that something goes.
   const busyOf = (name) => {
     const going = runsOf[name] || [];
@@ -245,6 +260,12 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
     return { text: t("machines.commandFailed", { code: c.code }), tone: "bad" };
   };
   const runTone = (r) => (r.pending ? "warn" : isGoing(r) || r.status === "stopped" ? "muted" : r.status === "done" ? "ok" : "bad");
+  // One thing run: what it is called, how it goes (said, and in which colour), and whether it still goes.
+  const about = (x) => {
+    if (x.kind === "run") return { label: `❯ ${x.run.task.title}`, text: stateOf(x.run), tone: runTone(x.run), going: isGoing(x.run) };
+    if (x.kind === "refused") return { label: `$ ${x.command}`, text: x.error, tone: "bad", going: false };
+    return { label: `$ ${x.command}`, ...commandState(x.c), going: !x.c.done };
+  };
   // The commands that fit what is typed, while it is only "/" and the start of a name.
   const typed = /^\/[a-z]*$/i.test(prompt) ? prompt.slice(1).toLowerCase() : null;
   const options = typed === null || menu.off ? [] : COMMANDS.filter((c) => c.startsWith(typed) && c !== typed);
@@ -344,32 +365,51 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
               <ul className={styles.machines}>
                 {machines.length === 0 && <li className={`muted ${styles.hint}`}>{t("machines.none")}</li>}
                 {machines.map((m) => (
-                  <li key={m.name} className={styles.machine} data-ready={!!m.linked} data-selected={m.name === selName} onClick={() => setSelected(m.name)}>
-                    <Checkbox checked={isPicked(m)} disabled={!m.linked} onChange={(on) => toggle(m, on)}>
-                      <span className={styles.name}>{m.name}</span>
-                    </Checkbox>
-                    <MachineDot machine={m} />
-                    {m.name === here && <span className={`muted ${styles.note}`}>{t("machines.here")}</span>}
-                    {busyOf(m.name) && (
-                      <span className={`muted ${styles.busy}`} data-pending={!!busyOf(m.name).pending}>
-                        {busyOf(m.name).text}
-                      </span>
-                    )}
-                    {!m.linked && !m.online && (
-                      <button
-                        type="button"
-                        className={styles.forget}
-                        tabIndex={-1}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setForgetting(m.name);
-                        }}
-                        title={t("machines.forget", { name: m.name })}
-                        aria-label={t("machines.forget", { name: m.name })}
-                      >
-                        <XIcon />
-                      </button>
-                    )}
+                  <li key={m.name}>
+                    <div className={styles.machine} data-ready={!!m.linked} data-selected={m.name === selName} onClick={() => show(m.name, null)}>
+                      <Checkbox checked={isPicked(m)} disabled={!m.linked} onChange={(on) => toggle(m, on)}>
+                        <span className={styles.name}>{m.name}</span>
+                      </Checkbox>
+                      <MachineDot machine={m} />
+                      {m.name === here && <span className={`muted ${styles.note}`}>{t("machines.here")}</span>}
+                      {busyOf(m.name) && (
+                        <span className={`muted ${styles.busy}`} data-pending={!!busyOf(m.name).pending}>
+                          {busyOf(m.name).text}
+                        </span>
+                      )}
+                      {!m.linked && !m.online && (
+                        <button
+                          type="button"
+                          className={styles.forget}
+                          tabIndex={-1}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setForgetting(m.name);
+                          }}
+                          title={t("machines.forget", { name: m.name })}
+                          aria-label={t("machines.forget", { name: m.name })}
+                        >
+                          <XIcon />
+                        </button>
+                      )}
+                    </div>
+                    {(feeds[m.name] || []).map((x) => {
+                      const a = about(x);
+                      return (
+                        <div
+                          key={x.key}
+                          className={styles.sub}
+                          data-selected={x === shown}
+                          data-tone={a.tone}
+                          onClick={() => show(m.name, x.key)}
+                          title={`${formatDateTime(x.at)} · ${a.text}`}
+                        >
+                          <span className={styles.subLabel}>{a.label}</span>
+                          {a.going && <span className={styles.subMark} aria-hidden="true" />}
+                          <span className={styles.subWhen}>{formatDateTime(x.at)}</span>
+                        </div>
+                      );
+                    })}
                   </li>
                 ))}
               </ul>
@@ -391,59 +431,36 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
                     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
                   }}
                 >
-                  {sel && feed.length === 0 && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
-                  {feed.map((x, n) => {
-                    if (x.kind === "run") {
-                      const r = x.run;
-                      const open = folded[r.id] ?? (isGoing(r) || n === feed.length - 1);
-                      return (
-                        <div key={x.key} className={styles.entry}>
-                          <div className={styles.entryHead}>
-                            <span className={styles.entryWhen}>{formatDateTime(x.at)}</span>
-                            <button
-                              type="button"
-                              className={styles.entryRun}
-                              tabIndex={-1}
-                              onClick={(e) => {
-                                e.currentTarget.blur();
-                                setFolded((f) => ({ ...f, [r.id]: !open }));
-                              }}
-                              title={r.task.title}
-                            >
-                              ❯ {r.task.title}
-                            </button>
-                            <span className={styles.entryState} data-tone={runTone(r)} title={r.error || ""}>
-                              {stateOf(r)}
-                            </span>
-                            {isGoing(r) && (
-                              <button type="button" className={styles.stop} tabIndex={-1} onClick={() => onStop(r)} title={t("ai.stop")} aria-label={t("ai.stop")}>
-                                <StopIcon />
-                              </button>
-                            )}
-                          </div>
-                          {open && (
-                            <div className={styles.runBody}>
-                              <RunItems run={r} onAnswer={(body) => onAnswer(r, body)} />
-                            </div>
-                          )}
-                        </div>
-                      );
-                    }
-                    const state = x.kind === "refused" ? { text: x.error, tone: "bad" } : commandState(x.c);
-                    const text = x.kind === "command" ? plain(x.c.text) : "";
-                    return (
-                      <div key={x.key} className={styles.entry}>
-                        <div className={styles.entryHead}>
-                          <span className={styles.entryWhen}>{formatDateTime(x.at)}</span>
-                          <span className={styles.entryCommand}>$ {x.command}</span>
-                          <span className={styles.entryState} data-tone={state.tone}>
-                            {state.text}
-                          </span>
-                        </div>
-                        {text && <pre className={styles.entryText}>{text}</pre>}
+                  {sel && !shown && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
+                  {shown && (
+                    <div key={shown.key} className={styles.entry}>
+                      <div className={styles.entryHead}>
+                        <span className={styles.entryWhen}>{formatDateTime(shown.at)}</span>
+                        <span className={styles.entryCommand}>{about(shown).label}</span>
+                        <span className={styles.entryState} data-tone={about(shown).tone} title={shown.run?.error || ""}>
+                          {about(shown).text}
+                        </span>
+                        {shown.kind === "run" && isGoing(shown.run) && (
+                          <button
+                            type="button"
+                            className={styles.stop}
+                            tabIndex={-1}
+                            onClick={() => onStop(shown.run)}
+                            title={t("ai.stop")}
+                            aria-label={t("ai.stop")}
+                          >
+                            <StopIcon />
+                          </button>
+                        )}
                       </div>
-                    );
-                  })}
+                      {shown.kind === "run" && (
+                        <div className={styles.runBody}>
+                          <RunItems run={shown.run} onAnswer={(body) => onAnswer(shown.run, body)} />
+                        </div>
+                      )}
+                      {shown.kind === "command" && shown.c.text && <pre className={styles.entryText}>{plain(shown.c.text)}</pre>}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
