@@ -1,6 +1,6 @@
-/* The Machines dialog (see MachinesModal), laid out as a terminal is used: the prompt and the run
-   button in the first row, the machines under it in a faint frame, as the runs under a task's prompt
-   are (RunList), and the result area filling the rest. Its width is the Modal's (92% of the screen,
+/* The Machines dialog (see MachinesModal): the prompt and the run button in the first row, and
+   under it two sides filling the rest: the machines on the left, the runs of the one picked on the
+   right. Its width is the Modal's (92% of the screen,
    so that on a phone it keeps clear of the edges), up to 960px, and it is 84% of the screen tall. */
 .modal.modal {
   max-width: 960px;
@@ -48,32 +48,41 @@
   line-height: 1.5;
 }
 
+.panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+}
+
+/* The left side: the machines, one a row, in a faint frame. */
 .machines {
+  flex: none;
+  width: 240px;
   list-style: none;
   margin: 0;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: none;
-  max-height: 24vh;
+  padding: 0;
   overflow-y: auto;
   border: var(--line) solid var(--soft-line);
 }
 
+/* A machine: its tick and name, its dot, and what is to say of it; a click picks it. */
 .machine {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-/* A machine: its tick and name, its dot, and why it cannot be picked when it cannot. */
-.row {
   display: flex;
   align-items: center;
   gap: 2px;
   min-width: 0;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.machine:hover,
+.machine[data-selected="true"] {
+  background: var(--bg-hover);
+}
+
+.machine[data-selected="true"] .name {
+  font-weight: 600;
 }
 
 .name {
@@ -86,14 +95,66 @@
   color: var(--muted);
 }
 
-/* A run of the machine, under it, indented to the name: when, what was asked (a link, as a run's
-   time is under a task's prompt) and how it goes at the right end. */
+/* "running", at the right end of a machine's row while something of it goes. */
+.busy {
+  flex: none;
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 10px;
+}
+
+/* The right side: the machine picked, its name and how it is over what it runs, in a frame as the
+   prompt's. */
+.right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: var(--line) solid var(--border);
+}
+
+.rightHead {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-bottom: var(--line) solid var(--soft-line);
+}
+
+.rightName {
+  flex: none;
+  font-weight: 600;
+}
+
+.rightStatus {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On a narrow screen the two sides are one over the other. */
+@media (max-width: 640px) {
+  .panes {
+    flex-direction: column;
+  }
+
+  .machines {
+    width: auto;
+    max-height: 24vh;
+  }
+}
+
+/* A Claude run of the machine still going, on the right side: when, what was asked (a link, as a
+   run's time is under a task's prompt) and how it goes at the right end. */
 .run {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding-left: 18px;
 }
 
 .when {
@@ -143,8 +204,8 @@
   height: 10px;
 }
 
-/* The result area: what the commands print on their machines, as a terminal shows it, in a frame
-   as the prompt's, filling what is left of the dialog and scrolling in itself. */
+/* What the machine picked runs: its Claude runs still going, then what the commands given it
+   print, as a terminal shows it, filling the right side and scrolling in itself. */
 .output {
   flex: 1;
   min-height: 120px;
@@ -153,7 +214,6 @@
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
-  border: var(--line) solid var(--border);
   background: var(--bg);
   color: var(--fg);
   line-height: 1.5;

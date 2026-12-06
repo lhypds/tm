@@ -36,7 +36,7 @@ function readPicked() {
 // with this server (GET /api/ai/machines, asked again every few seconds while open), each with its
 // dot, a tick to pick it once its taskmgrd is connected (for a prompt it has to run Claude Code too,
 // AI_RUNNER=1 there: a machine that does not takes the / commands only, and says so),
-// and under it the runs started from here that are still going: when, what was asked and how it
+// and, on the right side, the runs started from here that are still going: when, what was asked and how it
 // goes, a click showing the run (onOpenRun(run)), a stop button at the right end (onStop(run)). Above
 // them the prompt and the run button: it starts Claude Code with that prompt on every machine ticked
 // (onRun(machine, prompt), resolving to the run, or null when refused), on no task, in the home folder
@@ -52,15 +52,17 @@ function readPicked() {
 // through). While only "/" and the start of a name are typed, the commands that fit are listed
 // under the first line (↑ / ↓ move, enter or tab takes one, a click too).
 //
-// The dialog is laid out as a terminal is used: the prompt and the run button in the first row, the
-// machines under it, and the result area filling the rest, framed as the prompt is, showing what each command prints on
-// its machine as it prints it, as the terminal there does: for every machine a command was given,
-// a line saying when, where and what (`<machine> $ tm restart`) with how it goes at its right end
-// (running, done, failed with its exit code, or what the machine answered when it refused), then the
-// output. `commands` is every tm command the server has, by id, with its output so far (see useRuns);
-// the area shows those given from this dialog since the page was loaded, oldest first, and follows
-// the end while it is scrolled to the end. A machine whose tm is older sends no output: its command
-// stays "running".
+// The dialog: the prompt and the run button in the first row, and under it two sides. On the left
+// the machines, each with its tick (what the prompt runs on), its dot and "running" while something
+// of it goes; a click on one picks it (the first one to begin with). On the right the one picked:
+// its name and how it is in words (in touch since when, / commands only), its Claude runs still
+// going, and what each tm command given it prints as it prints it, as the terminal there does: a line
+// saying when and what (`$ tm restart`) with how it goes at its right end (running, done, failed
+// with its exit code, or what the machine answered when it refused), then the output. `commands` is
+// every tm command the server has, by id, with its output so far (see useRuns); the right side shows
+// those given from this dialog since the page was loaded, oldest first, and follows the end while
+// it is scrolled to the end. A command run on machines the one picked is not among picks the first
+// of them. A machine whose tm is older sends no output: its command stays "running".
 //
 // The machine this computer is (see @utils/here: found by itself, where the browser lets the page
 // ask) says so beside its name, "this device": its folders are opened on it. A machine that is not
@@ -81,6 +83,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
   const [forgetting, setForgetting] = useState(null); // the name of the machine asked to be forgotten
   const [forgetBusy, setForgetBusy] = useState(false);
   const loadRef = useRef(null);
+  const [selected, setSelected] = useState(null); // the name of the machine whose runs the right side shows
   const [shown, setShown] = useState([]); // the commands given here: { key, machine, command, at, id } or { ..., error }
   const outRef = useRef(null);
   const stick = useRef(true); // the result area is at its end, and follows it
@@ -177,6 +180,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
     setSent(prompt);
     setPrompt("");
   };
+  // What was just run shows: the machine picked stays when it is one of those run on, else the first of them.
+  const showOneOf = (names) => {
+    if (names.length && !names.includes(selName)) setSelected(names[0]);
+  };
   const runCommand = async () => {
     const command = prompt.trim();
     const at = Date.now();
@@ -191,12 +198,28 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
     if (results.some((r) => !r.error)) ran();
     stick.current = true; // what was just run is shown, wherever the area was
     setShown((list) => [...list, ...results].slice(-SHOWN_MAX));
+    showOneOf(results.map((r) => r.machine));
   };
-  const shownText = shown.map((s) => commands?.[s.id]?.text?.length || 0).join();
+  // The machine picked in the list (a click on its row), whose runs the right side shows: the first
+  // one until one is picked, or when the one picked is gone.
+  const sel = (machines || []).find((m) => m.name === selected) || (machines || [])[0] || null;
+  const selName = sel ? sel.name : null;
+  const selRuns = (selName && runsOf[selName]) || [];
+  const selShown = shown.filter((s) => s.machine === selName);
+  const isGoingCommand = (s) => !s.error && !commands?.[s.id]?.done;
+  const isBusy = (name) => (runsOf[name] || []).length > 0 || shown.some((s) => s.machine === name && isGoingCommand(s));
+  // How the machine is, said in words: in touch or not and since when (as its dot's tip says), and
+  // what it can be given.
+  const statusOf = (m) => {
+    const when = m.seenAt ? formatDateTime(m.seenAt) : "";
+    const seen = m.online ? t("tree.machineOnline", { when }) : m.seenAt ? t("tree.machineOffline", { when }) : t("tree.machineUnknown");
+    return [seen, m.linked && !m.runner ? t("machines.commandsOnly") : ""].filter(Boolean).join(" · ");
+  };
+  const shownText = selShown.map((s) => commands?.[s.id]?.text?.length || 0).join();
   useEffect(() => {
     const el = outRef.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [shown, shownText, isOpen]);
+  }, [selName, selShown.length, shownText, isOpen]);
   const commandState = (s) => {
     const c = commands?.[s.id];
     if (s.error) return { text: s.error, bad: true };
@@ -226,6 +249,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
       if (isCommand) return await runCommand();
       const started = (await Promise.all(targets.map((m) => onRun(m.name, prompt)))).filter(Boolean);
       if (started.length) ran();
+      showOneOf(started.map((r) => r.machine).filter(Boolean));
       if (started.length === 1) onOpenRun(started[0]);
     } finally {
       setBusy(false);
@@ -299,34 +323,53 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
           {machines?.length === 0 && <div className={`muted ${styles.hint}`}>{t("machines.none")}</div>}
 
           {machines?.length > 0 && (
-            <ul className={styles.machines}>
-              {machines.map((m) => (
-                <li key={m.name} className={styles.machine} data-ready={!!m.linked}>
-                  <div className={styles.row}>
+            <div className={styles.panes}>
+              <ul className={styles.machines}>
+                {machines.map((m) => (
+                  <li key={m.name} className={styles.machine} data-ready={!!m.linked} data-selected={m.name === selName} onClick={() => setSelected(m.name)}>
                     <Checkbox checked={isPicked(m)} disabled={!m.linked} onChange={(on) => toggle(m, on)}>
                       <span className={styles.name}>{m.name}</span>
                     </Checkbox>
                     <MachineDot machine={m} />
                     {m.name === here && <span className={`muted ${styles.note}`}>{t("machines.here")}</span>}
-                    {m.linked && !m.runner && (
-                      <span className={`muted ${styles.note}`} title={t("machines.commandsOnly")}>
-                        {t("machines.commandsOnly")}
-                      </span>
-                    )}
+                    {isBusy(m.name) && <span className={`muted ${styles.busy}`}>{t("ai.running")}</span>}
                     {!m.linked && !m.online && (
                       <button
                         type="button"
                         className={styles.forget}
                         tabIndex={-1}
-                        onClick={() => setForgetting(m.name)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setForgetting(m.name);
+                        }}
                         title={t("machines.forget", { name: m.name })}
                         aria-label={t("machines.forget", { name: m.name })}
                       >
                         <XIcon />
                       </button>
                     )}
+                  </li>
+                ))}
+              </ul>
+
+              <div className={styles.right}>
+                {sel && (
+                  <div className={styles.rightHead}>
+                    <span className={styles.rightName}>{sel.name}</span>
+                    <span className={`muted ${styles.rightStatus}`}>{statusOf(sel)}</span>
                   </div>
-                  {(runsOf[m.name] || []).map((r) => (
+                )}
+                <div
+                  ref={outRef}
+                  className={styles.output}
+                  tabIndex={-1}
+                  aria-label={t("machines.output")}
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+                  }}
+                >
+                  {selRuns.map((r) => (
                     <div key={r.id} className={styles.run}>
                       <span className={`muted ${styles.when}`}>{formatDateTime(r.startedAt)}</span>
                       <button
@@ -349,41 +392,27 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun
                       </button>
                     </div>
                   ))}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <div
-            ref={outRef}
-            className={styles.output}
-            tabIndex={-1}
-            aria-label={t("machines.output")}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
-            }}
-          >
-            {shown.length === 0 && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
-            {shown.map((s) => {
-              const state = commandState(s);
-              const text = plain(commands?.[s.id]?.text);
-              return (
-                <div key={s.key} className={styles.entry}>
-                  <div className={styles.entryHead}>
-                    <span className={styles.entryWhen}>{formatDateTime(s.at)}</span>
-                    <span className={styles.entryCommand}>
-                      {s.machine} $ {s.command}
-                    </span>
-                    <span className={styles.entryState} data-bad={!!state.bad} data-going={!s.error && !commands?.[s.id]?.done}>
-                      {state.text}
-                    </span>
-                  </div>
-                  {text && <pre className={styles.entryText}>{text}</pre>}
+                  {selRuns.length === 0 && selShown.length === 0 && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
+                  {selShown.map((s) => {
+                    const state = commandState(s);
+                    const text = plain(commands?.[s.id]?.text);
+                    return (
+                      <div key={s.key} className={styles.entry}>
+                        <div className={styles.entryHead}>
+                          <span className={styles.entryWhen}>{formatDateTime(s.at)}</span>
+                          <span className={styles.entryCommand}>$ {s.command}</span>
+                          <span className={styles.entryState} data-bad={!!state.bad} data-going={isGoingCommand(s)}>
+                            {state.text}
+                          </span>
+                        </div>
+                        {text && <pre className={styles.entryText}>{text}</pre>}
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
       <ConfirmModal
