@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { login as apiLogin, logout as apiLogout, getSession, UNAUTHORIZED_EVENT } from "@utils/api";
-import { track } from "@utils/track";
 import { AuthContext, rememberedCredentials, rememberCredentials, forgetPassword } from "./authContext";
 
 // Logs in with what the browser remembers, if anything. Resolves to the username, or null when
@@ -72,7 +71,6 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async () => {
     forgetPassword();
     await apiLogout().catch(() => {});
-    track("logout");
     setUser(null);
   }, []);
 
