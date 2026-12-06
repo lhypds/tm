@@ -121,9 +121,7 @@
     "none": "未选择任务。",
     "prompt": "Prompt",
     "showPrompt": "显示 prompt（prompt.txt）",
-    "hidePrompt": "隐藏 prompt",
-    "dropFiles": "拖放文件以添加到此任务",
-    "dropPromptFiles": "拖放文件，随 prompt 一起交给 Claude"
+    "hidePrompt": "隐藏 prompt"
   },
   "attach": {
     "expand": "展开 {{name}}",
@@ -151,6 +149,7 @@
     "createExecute": "创建并执行",
     "execute": "执行",
     "executeTip": "用这个 prompt 运行 Claude Code，不创建任务",
+    "executeNoFiles": "文件要随任务的运行一起交给 Claude：请先创建任务",
     "saving": "保存中...",
     "newSubtask": "为“{{name}}”添加子任务"
   },

@@ -297,20 +297,39 @@ function startRun({ space, taskDir, taskRef, id = null, after = null, files = []
 // A prompt run in a space, on no task either (the new task dialog's Execute; `cwd` is then the
 // space's folder), says which in `work` and `repository`, has the `title` given (the first line of
 // the task text typed, when there was one) and the `after` its prompt ends with (see ai/task.js).
-function startPrompt({ prompt, id = null, cwd = os.homedir(), title = '', work = '', repository = '', after = null }) {
-  const text = String(prompt || '').trim();
+// `files` ([{ name, data: Buffer }]) are the files given with the prompt (dropped on the Machines
+// dialog's prompt): written into a .claude_<time> folder in the folder the run is kept in (as the
+// files of a turn are, see runDir), and claude is told where they are, to read them.
+function startPrompt({ prompt, id = null, cwd = os.homedir(), title = '', work = '', repository = '', after = null, files = [] }) {
+  let text = String(prompt || '').trim();
   if (!text) throw httpError(400, 'Missing prompt.');
   if (id && runs.has(id)) throw httpError(409, `There is a run ${id} already.`);
   id = id || newId();
   const key = `${FREE_KEY}${id}`;
+  const typed = text;
+  const given = (Array.isArray(files) ? files : []).filter(f => f && typeof f.name === 'string' && Buffer.isBuffer(f.data));
+  const startedAt = Date.now();
+  let givenDir = null;
+  if (given.length) {
+    let rec;
+    try {
+      rec = record.beginRun(store ? store.dirOf(id) : path.join(os.tmpdir(), `tm-run-${id}`), startedAt, given);
+    } catch (e) {
+      throw httpError(500, `Cannot write the files given with this run: ${e.message}`);
+    }
+    givenDir = rec.dir;
+    text = `${text}\n\nAttached files (read them):\n${rec.files.map(f => `- ${path.join(rec.dir, f)}`).join('\n')}`;
+  }
   return begin({
     id,
     key,
-    task: { work: String(work || ''), repository: String(repository || ''), rel: '', id: '', title: clip(String(title || '').trim() || text.split(/\r?\n/)[0].trim(), TITLE_MAX), key, free: true },
+    startedAt,
+    givenDir,          // where the files given with the prompt are, for claude to read them there
+    task: { work: String(work || ''), repository: String(repository || ''), rel: '', id: '', title: clip(String(title || '').trim() || typed.split(/\r?\n/)[0].trim(), TITLE_MAX), key, free: true },
     cwd,
     taskDir: null,
     after,
-    files: { [PROMPT_FILE]: text },
+    files: { [PROMPT_FILE]: typed },
     input: text
   });
 }
@@ -494,7 +513,7 @@ async function loop(run, prompt, resume = null) {
       cwd: run.cwd,
       ...(resume ? { resume } : {}),
       // the task folder, and for a turn of a run on no task its own folder, where the files given with it are
-      additionalDirectories: [run.taskDir, run.turn && !run.taskDir ? run.turn.dir : null].filter(d => d && !samePath(run.cwd, d)),
+      additionalDirectories: [run.taskDir, run.turn && !run.taskDir ? run.turn.dir : null, run.givenDir].filter(d => d && !samePath(run.cwd, d)),
       permissionMode: mode,
       ...(mode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
       extraArgs: { chrome: null },

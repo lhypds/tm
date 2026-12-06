@@ -123,9 +123,11 @@ export default function useRuns({ onAsk, onEnd } = {}) {
 
   // Start Claude Code on a machine with a prompt, on no task (see MachinesModal): the run, or null
   // when refused.
-  const startOn = useCallback(async (machine, prompt) => {
+  // `files` are the keys of the files given with it, sent already (upload; one sending for all the
+  // machines a prompt is run on).
+  const startOn = useCallback(async (machine, prompt, files = []) => {
     try {
-      const { run } = await api.startMachineRun(machine, prompt);
+      const { run } = await api.startMachineRun(machine, prompt, files);
       put(run);
       return run;
     } catch (e) {
@@ -141,6 +143,18 @@ export default function useRuns({ onAsk, onEnd } = {}) {
       const { run } = await api.startSpacePrompt(space, body);
       put(run);
       return run;
+    } catch (e) {
+      failed(e);
+      return null;
+    }
+  }, []);
+
+  // Send Files to give with a run on a machine (see startOn): their keys, or null when refused.
+  const upload = useCallback(async (files) => {
+    try {
+      const keys = [];
+      for (const f of files) keys.push((await api.uploadPromptFile(f)).key);
+      return keys;
     } catch (e) {
       failed(e);
       return null;
@@ -188,5 +202,5 @@ export default function useRuns({ onAsk, onEnd } = {}) {
     [runs],
   );
 
-  return { runs, commands, going: goingRuns, runFor, start, startOn, startIn, answer, goOn, stop };
+  return { runs, commands, going: goingRuns, runFor, start, startOn, startIn, upload, answer, goOn, stop };
 }

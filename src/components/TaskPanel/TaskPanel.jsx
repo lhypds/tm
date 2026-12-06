@@ -35,8 +35,10 @@ const NO_FILES = [];
 // the keyboard is on (j / k walk them after the prompt), highlighted as a chosen file is.
 // `section` is the text the keyboard is on, "task" or "prompt" (null while an attachment is), shown
 // by which head is highlighted; onSection(area) is called when a text is clicked into.
-// Under the texts, the task's attachments; files dropped anywhere on the panel but on the prompt's
-// part are uploaded into the task folder (`attachments` is the task's useTaskFiles, which also holds the prompt;
+// Under the task's text, its attachments, listed while it has any (no drop zone is drawn). The panel
+// is two drop areas, each framed by a dashed grey line while a file is dragged over it: the
+// task's part (and the heads), where files are uploaded into the task folder, and the prompt's part,
+// where they are the files given with the next run (`attachments` is the task's useTaskFiles, which also holds the prompt;
 // onPreview(file) opens one, onDeleteFile(file) asks before deleting one, its ×, as d on it does;
 // `selectedFile` is the rel of the one the keyboard is on).
 export default function TaskPanel({
@@ -192,6 +194,7 @@ export default function TaskPanel({
             />
             <Attachments
               className={styles.files}
+              bare
               space={task.space}
               files={attachments.files}
               selectedRel={selectedFile}
@@ -202,6 +205,7 @@ export default function TaskPanel({
               onRemove={onDeleteFile}
               onPreview={onPreview}
             />
+            {over === "task" && <div className={styles.dropOverlay} />}
           </div>
           {promptOpen && (
             <>
@@ -233,6 +237,7 @@ export default function TaskPanel({
                 <Attachments
                   className={styles.files}
                   space={task.space}
+                  bare
                   files={NO_FILES}
                   pending={promptFiles}
                   onAdd={(list) => onPromptFiles([...promptFiles, ...list])}
@@ -248,17 +253,28 @@ export default function TaskPanel({
                     {t("ai.afterPr")}
                   </Checkbox>
                 </div>
+                {over === "prompt" && <div className={styles.dropOverlay} />}
                 {attachments.runs?.length > 0 && <RunList className={styles.files} runs={attachments.runs} selectedFolder={selectedRun} onOpen={(r) => onRun(task, r.folder)} onRemove={onForgetRun} />}
               </div>
             </>
           )}
-          {over && <div className={styles.dropOverlay}>{t(over === "prompt" ? "panel.dropPromptFiles" : "panel.dropFiles")}</div>}
         </>
       ) : (
         <div className={styles.empty}>
           <p className="muted">{t(loading ? "common.loading" : "panel.none")}</p>
         </div>
       )}
+    </div>
+  );
+}
+
+// A text of the panel over its grid, with the gap under it where the grid goes on (see .textWrap in
+// the styles): the textarea given, which tells how far it is scrolled as it scrolls.
+function GridText(props) {
+  return (
+    <div className={styles.textWrap}>
+      <textarea {...props} className={styles.text} onScroll={(e) => e.currentTarget.parentElement.style.setProperty("--scroll", `${e.currentTarget.scrollTop}px`)} />
+      <div className={styles.gridFoot} />
     </div>
   );
 }
@@ -290,9 +306,8 @@ function TaskText({ task, textRef, focus, onFocused, onFocus, onSave }) {
   }
 
   return (
-    <textarea
+    <GridText
       ref={textRef}
-      className={styles.text}
       value={draft}
       placeholder={t("common.untitled")}
       onChange={(e) => setDraft(e.target.value)}
@@ -407,9 +422,8 @@ function PromptText({ task, prompt, lastPrompt, lastRun, textRef, focus, onFocus
   }
 
   return (
-    <textarea
+    <GridText
       ref={textRef}
-      className={styles.text}
       value={draft}
       placeholder={ran ? prompt : undefined}
       onChange={(e) => type(e.target.value)}

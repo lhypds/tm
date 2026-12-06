@@ -833,7 +833,17 @@ export default function Home({ all = false }) {
   const [starting, setStarting] = useState(false); // a run asked for and not answered yet: the dialog says so, rather than showing the task's last run
   // The Files dropped under a task's prompt, by the task's key, until its next run starts: they are
   // given with that run (written into its record folder, .claude_<time>, for Claude to read).
+  // putPromptFiles(key, list) sets a task's (none: forgotten); the ref has them as they are now, for
+  // a run started right after they were set.
   const [promptFiles, setPromptFiles] = useState({});
+  const promptFilesRef = useRef({});
+  const putPromptFiles = (key, list) => {
+    const next = { ...promptFilesRef.current };
+    if (list?.length) next[key] = list;
+    else delete next[key];
+    promptFilesRef.current = next;
+    setPromptFiles(next);
+  };
   const isGoing = (run) => !!run && (run.status === "running" || run.status === "queued");
   const showRun = (task, folder) => {
     setRunKey(task.key);
@@ -849,17 +859,11 @@ export default function Home({ all = false }) {
   const startRun = async (task, machine = null, after = runAfter) => {
     showRun(task, null);
     setStarting(true);
-    const files = promptFiles[task.key] || [];
+    const files = promptFilesRef.current[task.key] || [];
     const ok = await ai.start(task, after, machine, files);
     setStarting(false);
     if (!ok) return closeRun();
-    if (files.length) {
-      setPromptFiles((all) => {
-        const rest = { ...all };
-        delete rest[task.key];
-        return rest;
-      });
-    }
+    if (promptFilesRef.current[task.key] === files) putPromptFiles(task.key, null);
   };
   // Pressed on a task whose folder two machines sync, the run button opens the run's dialog and, in
   // front of it, asks which one runs the task (`pickRun`: the task, the machines, and the one of them
@@ -1316,6 +1320,12 @@ export default function Home({ all = false }) {
       }
       const key = keyOf(task.space, rel);
       setSelectedKey((k) => (k === task.key ? key : k));
+      if (key !== task.key && promptFilesRef.current[task.key]) {
+        // renamed: the files dropped under its prompt follow it
+        const moved = promptFilesRef.current[task.key];
+        putPromptFiles(task.key, null);
+        putPromptFiles(key, moved);
+      }
       if (keep) {
         // the first line names the folder, so the dialog follows the rename; the prompt is read again
         setPeek((p) => (p && p.key === task.key ? { ...p, key, rel, details: text } : p));
@@ -1352,8 +1362,9 @@ export default function Home({ all = false }) {
   // blank, becomes the task's prompt.txt; with `execute` ("Save & Execute") Claude Code then runs on the task, as its run
   // button would (asking which machine first, when two sync its folder). `keep` (cmd/ctrl+s): the
   // dialog stays open, from then on the new task's. `after`: what the dialog's checkboxes under the
-  // prompt say Claude does with its changes once done ("push", "pr" or null).
-  async function saveEditor({ text, files = [], prompt = null, execute = false, keep = false, after = null }) {
+  // prompt say Claude does with its changes once done ("push", "pr" or null). `promptFiles`: the
+  // files dropped under the prompt there, which wait under the new task's prompt for its next run.
+  async function saveEditor({ text, files = [], prompt = null, execute = false, keep = false, after = null, promptFiles: given = [] }) {
     setSaving(true);
     showToast(t("toast.saving"), null);
     // the new task goes where the editor was opened for: the folder on the right (in a work's
@@ -1389,6 +1400,7 @@ export default function Home({ all = false }) {
           showToast(e.message, 5000);
         }
       }
+      putPromptFiles(keyOf(inSpace, rel), given);
       setCreating(null);
       if (keep) {
         // a second save must not create it again: the dialog is the task's from here on
@@ -2588,7 +2600,7 @@ export default function Home({ all = false }) {
               noRunner={noRunner}
               onRun={openRun}
               promptFiles={selected ? promptFiles[selected.key] : undefined}
-              onPromptFiles={(list) => selected && setPromptFiles((all) => ({ ...all, [selected.key]: list }))}
+              onPromptFiles={(list) => selected && putPromptFiles(selected.key, list)}
               after={runAfter}
               onAfter={setRunAfter}
               selectedRun={pickedRun}
@@ -2756,6 +2768,10 @@ export default function Home({ all = false }) {
         promptDefault={peekPromptOpen}
         onPromptOpen={setPeekPromptOpen}
         files={creating ? [] : peekFiles}
+        uploading={peekAttachments.uploading}
+        onAddFiles={peekAttachments.add}
+        promptFiles={peekTask ? promptFiles[peekTask.key] : undefined}
+        onPromptFiles={(list) => peekTask && putPromptFiles(peekTask.key, list)}
         selectedRel={peekFile?.rel}
         onSelectRel={setPeekFileRel}
         run={ai.runFor(peekTask)}
@@ -2764,7 +2780,7 @@ export default function Home({ all = false }) {
         onCancel={() => (creating ? setCreating(null) : closePeek())}
         onSave={(v) => (creating ? saveEditor(v) : saveEdited(peekTask, v))}
         onExecute={executeOnly}
-        onPreview={(file) => setPreview({ ...file, space: creating.space })}
+        onPreview={(file) => setPreview({ ...file, space: (creating || peekTask)?.space })}
         onOpenFile={(file) => openFile(file, peek)}
         onOpenFolder={openFolder}
         canCode={canCode(peekTask?.space)}
@@ -2800,6 +2816,7 @@ export default function Home({ all = false }) {
         runs={ai.runs}
         commands={ai.commands}
         onRun={ai.startOn}
+        onUpload={ai.upload}
         onStop={ai.stop}
         onAnswer={ai.answer}
         onContinue={ai.goOn}

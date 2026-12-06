@@ -1,5 +1,8 @@
+/* The two parts sit on one baseline: a stem in another script (Chinese, Japanese) is set in a
+   fallback font whose line is taller, and would otherwise stand lower than the extension. */
 .root {
   display: flex;
+  align-items: baseline;
   min-width: 0;
   white-space: pre;
 }

@@ -121,9 +121,7 @@
     "none": "タスクが選択されていません。",
     "prompt": "プロンプト",
     "showPrompt": "プロンプトを表示（prompt.txt）",
-    "hidePrompt": "プロンプトを隠す",
-    "dropFiles": "ファイルをドロップしてこのタスクに添付",
-    "dropPromptFiles": "ファイルをドロップしてプロンプトと一緒に Claude に渡す"
+    "hidePrompt": "プロンプトを隠す"
   },
   "attach": {
     "expand": "{{name}} を展開",
@@ -151,6 +149,7 @@
     "createExecute": "作成して実行",
     "execute": "実行",
     "executeTip": "タスクを作成せずに、このプロンプトで Claude Code を実行",
+    "executeNoFiles": "ファイルはタスクの実行に添えられます：タスクを作成してください",
     "saving": "保存中...",
     "newSubtask": "「{{name}}」のサブタスクを追加"
   },

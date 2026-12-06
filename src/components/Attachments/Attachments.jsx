@@ -18,7 +18,10 @@ const NONE_OPEN = new Set();
 // of the folders opened, and onToggle(rel), see useTaskFiles); what is in an open one is listed
 // under it, indented, as the attachments are. Each row, a folder's too, has its × (onRemove(file),
 // which asks first; a folder goes with all that is in it).
-export default function Attachments({ className, space, files, pending = [], busy, selectedRel, open = NONE_OPEN, onToggle, onAdd, onRemove, onRemovePending, onPreview }) {
+// `bare`: no drop zone is drawn and nothing invites to pick files, the list alone under its title,
+// and nothing at all while there is no file (and none is being uploaded): the files are dropped on
+// the text the list is under, which adds them (the caller's doing, see TaskPanel and TaskEditorModal).
+export default function Attachments({ className, space, files, pending = [], busy, bare, selectedRel, open = NONE_OPEN, onToggle, onAdd, onRemove, onRemovePending, onPreview }) {
   const { t } = useTranslation();
   const inputRef = useRef(null);
   const [over, setOver] = useState(false);
@@ -35,11 +38,13 @@ export default function Attachments({ className, space, files, pending = [], bus
     if (picked.length) onAdd(picked);
   };
 
+  if (bare && !busy && files.length + pending.length === 0) return null;
+
   return (
     <div className={[styles.root, className].filter(Boolean).join(" ")}>
       <div className={styles.title}>{t("attach.title")}</div>
       <div
-        className={styles.drop}
+        className={bare ? styles.list : styles.drop}
         data-over={over}
         onDragOver={(e) => {
           e.preventDefault();
@@ -118,18 +123,22 @@ export default function Attachments({ className, space, files, pending = [], bus
             ))}
           </ul>
         )}
-        <p className={`muted ${styles.dropHint}`}>
-          {busy ? (
-            t("attach.uploading")
-          ) : (
-            <>
-              {t("attach.drop")}{" "}
-              <button type="button" className={styles.pick} onClick={() => inputRef.current?.click()}>
-                {t("attach.choose")}
-              </button>
-            </>
-          )}
-        </p>
+        {bare ? (
+          busy && <p className="muted">{t("attach.uploading")}</p>
+        ) : (
+          <p className={`muted ${styles.dropHint}`}>
+            {busy ? (
+              t("attach.uploading")
+            ) : (
+              <>
+                {t("attach.drop")}{" "}
+                <button type="button" className={styles.pick} onClick={() => inputRef.current?.click()}>
+                  {t("attach.choose")}
+                </button>
+              </>
+            )}
+          </p>
+        )}
         <input
           ref={inputRef}
           type="file"

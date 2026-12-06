@@ -338,8 +338,9 @@
   margin-top: 8px;
 }
 
+.promptWrap[data-over="true"],
 .continueWrap[data-over="true"] {
-  outline: var(--line) dashed var(--focus);
+  outline: var(--line) dashed var(--muted);
   outline-offset: 2px;
 }
 

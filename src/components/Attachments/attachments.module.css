@@ -17,7 +17,15 @@
   border: var(--line) dashed var(--faint);
 }
 
-.drop[data-over="true"] {
+/* Without the drop zone (`bare`): the list alone. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.drop[data-over="true"],
+.list[data-over="true"] {
   border-color: var(--border);
   background: var(--bg-alt);
 }

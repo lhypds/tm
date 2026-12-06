@@ -10,6 +10,7 @@
    prompt's (its text). Each is a column, the two sharing the pane's height equally; in the task's,
    the text takes what the files leave. */
 .region {
+  position: relative; /* the overlay of files dragged over it covers it alone */
   flex: 1 1 0;
   min-height: 0;
   display: flex;
@@ -32,8 +33,9 @@
   color: var(--fg);
 }
 
-/* The files under the text (their "Files" head close under the line), and the overlay while files
-   are dragged over the panel. */
+/* The files under the text (their "Files" head close under the line), and the frame while files
+   are dragged over a part of the panel (the task's or the prompt's): a dashed grey line around that
+   part, nothing more. */
 .files {
   flex: none;
   padding: 8px 12px 12px;
@@ -42,15 +44,9 @@
 
 .dropOverlay {
   position: absolute;
-  inset: 32px 0 0 0; /* under the head */
+  inset: 3px; /* inside the part: the pane cuts off what is drawn past its sides */
   z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-alt);
-  opacity: 0.92;
-  border: var(--line) dashed var(--border);
-  color: var(--muted);
+  border: var(--line) dashed var(--muted);
   pointer-events: none;
 }
 
@@ -112,6 +108,34 @@
   text-align: center;
 }
 
+/* A text with the gap under it: the text ends 12px above the line below, and the grid goes on
+   through the gap as it is in the text, the same cells at the same places. A background that
+   scrolls with a text is not drawn outside it, so the gap has the grid again (.gridFoot, as big as
+   the whole and cut down to the gap), moved up by how far the text is scrolled (--scroll, set as it
+   scrolls, see GridText in TaskPanel.jsx). */
+.textWrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+}
+
+.gridFoot {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(calc(100% - 12px) 0 0 0);
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px), linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 2ch 1.5em;
+  background-repeat: repeat;
+  background-position: 12px calc(12px - var(--scroll, 0px));
+  font-family: var(--font);
+  font-size: inherit;
+}
+
 /* The task's text fills the rest of the pane (shared equally with the prompt's, when shown), over
    a faint grid as liveboard's Note: a cell is two characters wide and one line tall, so an indent
    of two spaces is one cell. The grid starts where the text does (inside the padding) and scrolls
@@ -122,10 +146,10 @@
   min-height: 0;
   margin: 0;
   padding: 12px 12px 0;
-  /* The bottom gap is a border, not padding: a textarea scrolls its caret's line flush to the edge
-     of its padding box, so padding there is gone while typing on the last line. */
+  /* The gap under the text is not its padding (a textarea scrolls its caret's line flush to the edge
+     of its padding box, so padding there is gone while typing on the last line): it is outside it,
+     in .textWrap, which draws the grid on through it (.gridFoot). */
   border: none;
-  border-bottom: 12px solid transparent;
   outline: none;
   resize: none;
   background-color: transparent;

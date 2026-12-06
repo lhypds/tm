@@ -22,8 +22,10 @@
 //                                    enter on a pasted URL or file)
 //   GET    /api/ai/machines          the machines Claude Code can be run on from here: { machines }
 //   DELETE /api/ai/machines/<name>   forget a machine: { ok }
-//   POST   /api/ai/machine/run       { machine, prompt }: start Claude Code on that machine with the prompt as
-//                                    it is, on no task, in its user's home folder; 201 { run }
+//   POST   /api/ai/machine/run       { machine, prompt, files? }: start Claude Code on that machine with the prompt as
+//                                    it is, on no task, in its user's home folder; 201 { run }. `files` are the keys
+//                                    of the files given with it (POST /api/ai/file), written into the run's own
+//                                    folder there (a .claude_<time> in it), for Claude to read
 //   POST   /api/ai/machine/command   { machine, command }: run a tm command ("/restart") on that machine, in a
 //                                    process of its own there; { ok: true, command, id }, `id` naming it in
 //                                    the `command` events that carry what it prints
@@ -296,7 +298,9 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const name = String(body.machine || '');
     if (!name) throw httpError(400, 'Missing machine.');
     if (typeof body.prompt !== 'string' || !body.prompt.trim()) throw httpError(400, 'Missing prompt.');
-    const run = await remote.startPrompt({ machine: name, prompt: body.prompt, window: !onHere(body, name) });
+    // the files given with it: each machine run on gets them, so they are let go by themselves, in time
+    const given = held(Array.isArray(body.files) ? body.files.map(String) : [], '');
+    const run = await remote.startPrompt({ machine: name, prompt: body.prompt, given, window: !onHere(body, name) });
     res.status(201).json({ run: remote.publicRun(run, true) });
   });
 

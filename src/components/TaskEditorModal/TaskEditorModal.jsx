@@ -4,10 +4,10 @@ import { Checkbox, Modal } from "@ui";
 import Attachments from "@components/Attachments";
 import PathPicker from "./PathPicker";
 import { BrainIcon, CodeIcon, FolderIcon, TrashIcon } from "@components/icons";
-import { fileUrl } from "@utils/api";
 import { moveIndex, withKey } from "@utils/keys";
-import { formatSize, previewKind } from "@utils/task";
 import styles from "./editor.module.css";
+
+const NO_FILES = [];
 
 // An icon button beside the title, framed as the Task panel's (`.btn`); `dot` marks it. It never
 // keeps the focus, so the dialog's keys stay the dialog's.
@@ -57,8 +57,18 @@ function HeaderButton({ label, keys, dot, pressed, disabled, onClick, children }
 // as its context) and creates no task. It is greyed out while `noRunner` says nothing can run.
 // An existing task also has, beside the title, programming (onCode(task): its repository's source
 // code in VS Code; the button is grey unless `canCode`), its folder (onOpenFolder) and delete (onDelete, which
-// asks first), and under the texts its attachments (`files`, the one at `selectedRel`
-// marked), a click on one opening it through onOpenFile.
+// asks first).
+// Under the task's text are its files, listed while it has any (no drop zone is drawn: files are
+// dropped on the text): an existing task's
+// attachments (`files`, the one at `selectedRel` marked; a click on one opens it through onOpenFile,
+// its × is onDeleteFile, and what is added is uploaded at once, onAddFiles(list), `uploading`
+// meanwhile), a new task's the files it gets once created. Under the prompt's text, the same box for
+// the files to give with the task's next run (they go into the run's record folder, .claude_<time>,
+// for Claude to read): an existing task's are `promptFiles`, the Files waiting under its prompt in
+// the page (onPromptFiles(list) changes them, see TaskPanel); a new task's go to onSave as
+// `promptFiles`, and "Execute", which makes no task and so no record, is greyed out while it has any.
+// Files dropped elsewhere on the dialog go to the prompt's when dropped on the prompt's text, else
+// to the task's.
 // Keys: esc in a text takes the caret out of it (a second esc closes the dialog, as Cancel does:
 // what was typed is dropped), and the page's keys then work, handed over by Home through `keysRef`
 // (keysRef.current(name) says whether it used the key): j / k walk the task's text, the prompt
@@ -81,6 +91,10 @@ export default function TaskEditorModal({
   promptDefault,
   onPromptOpen,
   files = [],
+  uploading,
+  onAddFiles,
+  promptFiles: taskPromptFiles = NO_FILES,
+  onPromptFiles,
   initialFiles,
   initialText,
   spaces = [],
@@ -139,6 +153,7 @@ export default function TaskEditorModal({
   const [prompt, setPrompt] = useState("");
   const [promptOpen, setPromptOpen] = useState(false);
   const [pending, setPending] = useState([]); // File objects
+  const [promptPending, setPromptPending] = useState([]); // a new task's Files to give with its run
   const [after, setAfter] = useState("push"); // a new task's: what Claude does with its changes after the work
   const [section, setSection] = useState(null); // the text the caret is in, or was last, or j / k chose: "task" or "prompt"; null: none yet
   const base = useRef({ text: "", prompt: "" }); // the texts as saved, to tell what was typed
@@ -154,6 +169,7 @@ export default function TaskEditorModal({
     setText(taskKey ? savedText : initialText || savedText);
     setPrompt(savedPrompt);
     setPending(taskKey ? [] : initialFiles || []);
+    setPromptPending([]);
     setAfter("push");
     setPromptOpen(taskKey ? !!promptDefault : false);
     setSection(taskKey ? null : "task");
@@ -189,6 +205,11 @@ export default function TaskEditorModal({
   }, [savedPrompt]);
 
   const dirty = text !== savedText || (promptOpen && prompt !== savedPrompt) || pending.length > 0;
+  // the files to give with the next run: the page's for an existing task, the dialog's own for a new one
+  const givenFiles = task ? taskPromptFiles : promptPending;
+  const setGivenFiles = (list) => (task ? onPromptFiles?.(list) : setPromptPending(list));
+  const addGiven = (list) => setGivenFiles([...givenFiles, ...list]);
+  const addFiles = (list) => (task ? onAddFiles?.(list) : setPending((p) => [...p, ...list]));
   const execute = promptOpen && !!prompt.trim(); // a blank prompt is not executed
   const blocked = !text.trim(); // nothing to save
   const going = !!run && (run.status === "running" || run.status === "queued");
@@ -217,11 +238,11 @@ export default function TaskEditorModal({
     e?.preventDefault();
     if (saving || blocked) return;
     if (keep) keySaved.current = true;
-    onSave({ text, files: pending, prompt: promptOpen ? prompt : null, execute: execute && !keep, keep, ...(task ? {} : { after }) });
+    onSave({ text, files: pending, prompt: promptOpen ? prompt : null, execute: execute && !keep, keep, ...(task ? {} : { after, promptFiles: promptOpen ? promptPending : [] }) });
   }
   // A new task's Execute: the prompt runs, and no task is created.
   function executeOnly() {
-    if (saving || !execute || noRunner) return;
+    if (saving || !execute || noRunner || promptPending.length) return;
     onExecute({ text, prompt, after });
   }
   // The task's run going is shown; otherwise it is saved and executed.
@@ -252,37 +273,55 @@ export default function TaskEditorModal({
     return () => document.removeEventListener("keydown", onKey);
   }, [isOpen]);
 
-  // A new task's: files pasted (copied in the Finder, or a screenshot), the caret in a text or not,
-  // or dropped anywhere on the dialog (its texts too), are added to its attachments as a drop on
-  // the files area would; text pasted or dragged goes in as usual. The files area's own drop stops
-  // there and does not reach here (it would add the files twice).
+  // Files dropped anywhere on the dialog (its texts too) are added as a drop on a files area would:
+  // on the prompt's text, to the files given with the run; elsewhere, to the task's. A new task's
+  // also takes files pasted (copied in the Finder, or a screenshot), the caret in a text or not, the
+  // same way; text pasted or dragged goes in as usual. A files area's own drop stops there and does
+  // not reach here (it would add the files twice).
+  // While files are dragged over the dialog, the text they would be dropped on is framed (`over`).
+  const [over, setOver] = useState(null); // null, "task" or "prompt"
+  const dropped = useRef(null);
+  dropped.current = (list, target) => (target && target === promptRef.current ? addGiven(list) : addFiles(list));
   useEffect(() => {
-    if (!isOpen || task) return undefined;
-    const add = (files) => {
+    if (!isOpen) return undefined;
+    const add = (files, target) => {
       const list = Array.from(files || []);
-      if (list.length) setPending((p) => [...p, ...list]);
+      if (list.length) dropped.current(list, target);
       return list.length > 0;
     };
     const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
     const onPaste = (e) => {
-      if (add(e.clipboardData?.files)) e.preventDefault(); // not the file's name as text too
+      if (task) return;
+      if (add(e.clipboardData?.files, document.activeElement)) e.preventDefault(); // not the file's name as text too
     };
     const onDragOver = (e) => {
-      if (hasFiles(e)) e.preventDefault(); // else the browser opens the file in place of the page
+      if (!hasFiles(e)) return;
+      e.preventDefault(); // else the browser opens the file in place of the page
+      setOver(e.target === promptRef.current ? "prompt" : "task");
     };
+    // out of the window, or dropped (on a file list too, whose drop does not get further): no more
+    const onDragLeave = (e) => {
+      if (!e.relatedTarget) setOver(null);
+    };
+    const onDropped = () => setOver(null);
     const onDrop = (e) => {
       // a drop taken already (the tree's or the list's, which opened this dialog with the files,
       // the dialog showing before the event got here) is not added again
       if (e.defaultPrevented || !hasFiles(e)) return;
       e.preventDefault();
-      add(e.dataTransfer.files);
+      add(e.dataTransfer.files, e.target);
     };
     document.addEventListener("paste", onPaste);
     document.addEventListener("dragover", onDragOver);
+    document.addEventListener("dragleave", onDragLeave);
+    document.addEventListener("drop", onDropped, true);
     document.addEventListener("drop", onDrop);
     return () => {
+      setOver(null);
       document.removeEventListener("paste", onPaste);
       document.removeEventListener("dragover", onDragOver);
+      document.removeEventListener("dragleave", onDragLeave);
+      document.removeEventListener("drop", onDropped, true);
       document.removeEventListener("drop", onDrop);
     };
   }, [isOpen, task]);
@@ -290,7 +329,7 @@ export default function TaskEditorModal({
   // The page's keys, with the caret in no text (see above).
   const keys = (key) => {
     const name = key.length === 1 ? key.toLowerCase() : key;
-    const rows = ["task", ...(promptOpen ? ["prompt"] : []), ...files.map((f) => f.rel)];
+    const rows = ["task", ...files.map((f) => f.rel), ...(promptOpen ? ["prompt"] : [])];
     const file = files.find((f) => f.rel === selectedRel) || null;
     const move = moveIndex(name, file ? rows.indexOf(file.rel) : rows.indexOf(chosen), rows.length);
     if (move !== null) {
@@ -370,9 +409,24 @@ export default function TaskEditorModal({
           value={text}
           placeholder={task ? t("common.untitled") : undefined}
           data-selected={chosen === "task"}
+          data-over={over === "task"}
           onFocus={() => choose("task")}
           onChange={(e) => setText(e.target.value)}
           aria-label={titleText}
+        />
+        {/* the task's files: an existing task's attachments, a new one's those it gets once created */}
+        <Attachments
+          className={styles.files}
+          bare
+          space={task ? task.space : space}
+          files={task ? files : NO_FILES}
+          pending={task ? NO_FILES : pending}
+          busy={!!task && uploading}
+          selectedRel={selectedRel}
+          onAdd={addFiles}
+          onRemove={onDeleteFile}
+          onRemovePending={(i) => setPending((p) => p.filter((_, j) => j !== i))}
+          onPreview={task ? onOpenFile : onPreview}
         />
 
         {promptOpen && (
@@ -386,6 +440,7 @@ export default function TaskEditorModal({
               className={styles.text}
               value={prompt}
               data-selected={chosen === "prompt"}
+              data-over={over === "prompt" && promptOpen}
               onFocus={() => choose("prompt")}
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
@@ -395,6 +450,17 @@ export default function TaskEditorModal({
                 runNow();
               }}
               aria-label={t("panel.prompt")}
+            />
+            {/* the files to give with the task's next run */}
+            <Attachments
+              className={styles.files}
+              space={task ? task.space : space}
+              bare
+              files={NO_FILES}
+              pending={givenFiles}
+              onAdd={addGiven}
+              onRemovePending={(i) => setGivenFiles(givenFiles.filter((_, j) => j !== i))}
+              onPreview={onPreview}
             />
             {/* a new task's: what to do with the changes after the work, one of the two or neither */}
             {!task && (
@@ -410,49 +476,13 @@ export default function TaskEditorModal({
           </>
         )}
 
-        {!task && (
-          <Attachments
-            space={space}
-            onPreview={onPreview}
-            files={[]}
-            pending={pending}
-            onAdd={(list) => setPending((p) => [...p, ...list])}
-            onRemovePending={(i) => setPending((p) => p.filter((_, j) => j !== i))}
-          />
-        )}
-        {task && files.length > 0 && (
-          <div className={styles.files}>
-            <div className="muted">{t("attach.title")}</div>
-            <ul>
-              {files.map((f) => (
-                <li key={f.rel} data-selected={f.rel === selectedRel}>
-                  <a
-                    href={fileUrl(task.space, f.rel)}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(e) => {
-                      if (!previewKind(f.name)) return;
-                      e.preventDefault();
-                      e.currentTarget.blur(); // a focused link would keep the keys from the dialog
-                      onOpenFile(f);
-                    }}
-                  >
-                    {f.name}
-                  </a>
-                  <span className="muted"> {formatSize(f.size)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
         <div className={styles.actions}>
           <span className={`muted ${styles.hint}`}>{t("editor.saveHint")}</span>
           <button type="button" className="btn lg" onClick={onCancel} disabled={saving}>
             {t("common.cancel")}
           </button>
           {!task && execute && (
-            <button type="button" className="btn lg" onClick={executeOnly} disabled={saving || !!noRunner} title={noRunner || t("editor.executeTip")}>
+            <button type="button" className="btn lg" onClick={executeOnly} disabled={saving || !!noRunner || promptPending.length > 0} title={noRunner || t(promptPending.length ? "editor.executeNoFiles" : "editor.executeTip")}>
               {t("editor.execute")}
             </button>
           )}

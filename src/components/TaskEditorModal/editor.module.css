@@ -52,6 +52,13 @@
   background-color: var(--bg-hover);
 }
 
+/* The text files dragged over the dialog would be dropped on: a dashed grey line just inside it (one
+   outside is cut off at the top of the dialog's body). */
+.text.text[data-over="true"] {
+  outline: var(--line) dashed var(--muted);
+  outline-offset: -5px;
+}
+
 /* Under a new task's prompt: the two checkboxes saying what Claude does with its changes after the
    work (commit and push, or a pull request), on one line. */
 .after {
@@ -77,30 +84,12 @@
   font-size: 14px;
 }
 
+/* A files area under a text (the task's files, or those given with the run): as tall as its list,
+   up to a part of the dialog, then it scrolls. */
 .files {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   flex: none;
   max-height: 25%;
   overflow: auto;
-}
-
-.files ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.files a {
-  text-decoration: underline;
-}
-
-.files li[data-selected="true"] {
-  background: var(--bg-hover);
 }
 
 .actions {

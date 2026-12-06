@@ -274,7 +274,8 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
           // in a space's folder when the command names one (the new task dialog's Execute), else at home
           if (cmd.window === false && cmd.run) noWindow.add(String(cmd.run));
           const inSpace = cmd.work ? { cwd: folderOf(cmd), work: String(cmd.work), repository: String(cmd.repository || ''), title: String(cmd.title || ''), after: afterOf(cmd.after) } : {};
-          const run = session.startPrompt({ id: String(cmd.run || '') || null, prompt: cmd.prompt, ...inSpace });
+          const given = (Array.isArray(cmd.given) ? cmd.given : []).map(f => ({ name: String(f?.name || ''), data: Buffer.from(String(f?.data || ''), 'base64') }));
+          const run = session.startPrompt({ id: String(cmd.run || '') || null, prompt: cmd.prompt, ...inSpace, files: given });
           log(`runner: run ${run.id}: prompt "${run.task.title}" in ${run.cwd}`);
           break;
         }

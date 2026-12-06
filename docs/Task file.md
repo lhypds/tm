@@ -12,7 +12,8 @@ agent working on the task, which the web UI's Task panel edits under the task's 
 and `tm run` hands to Claude Code with the task text and the list of the attachments (see [Commands.md](Commands.md)),  
 and the `.claude_<time>` folders, one per run of Claude Code started from the web UI, written when the run is over:  
 `run.json` (the run and its transcript), `task.txt` and `prompt.txt` (the task and its prompt as they were) and  
-`transcript.md` (the same run, to read).  
+`transcript.md` (the same run, to read). The files dropped under the prompt in the web UI, to give with a run, are in that  
+run's folder too, written as it starts.  
 They are not attachments, and are synced with the task, so the web UI's run button shows the last run wherever the task is.
 
 File example:

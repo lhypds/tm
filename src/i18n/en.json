@@ -121,9 +121,7 @@
     "none": "No task selected.",
     "prompt": "Prompt",
     "showPrompt": "Show the prompt (prompt.txt)",
-    "hidePrompt": "Hide the prompt",
-    "dropFiles": "Drop files to attach them to this task",
-    "dropPromptFiles": "Drop files to give them to Claude with the prompt"
+    "hidePrompt": "Hide the prompt"
   },
   "attach": {
     "expand": "Expand {{name}}",
@@ -151,6 +149,7 @@
     "createExecute": "Create & Execute",
     "execute": "Execute",
     "executeTip": "Run Claude Code with this prompt, without creating a task",
+    "executeNoFiles": "Files go with a task's run: create the task to give them",
     "saving": "Saving...",
     "newSubtask": "New subtask of “{{name}}”"
   },

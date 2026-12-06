@@ -110,29 +110,29 @@ function Continue({ onSend }) {
           }
         }}
       />
-      {files.length > 0 && (
-        <ul className={styles.given}>
-          {files.map((f, i) => (
-            <li key={i} className={styles.givenFile}>
-              <span className={styles.givenName} title={f.name}>
-                {f.name}
-              </span>
-              <button
-                type="button"
-                className={styles.givenRemove}
-                tabIndex={-1}
-                disabled={busy}
-                onClick={() => setFiles((old) => old.filter((_, k) => k !== i))}
-                title={t("machines.removeFile", { name: f.name })}
-                aria-label={t("machines.removeFile", { name: f.name })}
-              >
-                <XIcon />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Given files={files} busy={busy} onRemove={(i) => setFiles((old) => old.filter((_, k) => k !== i))} />
     </div>
+  );
+}
+
+// The Files to give with a prompt or a message, by name under its box, each with a cross that takes
+// it back (onRemove(index)); nothing while there is none.
+function Given({ files, busy, onRemove }) {
+  const { t } = useTranslation();
+  if (!files.length) return null;
+  return (
+    <ul className={styles.given}>
+      {files.map((f, i) => (
+        <li key={i} className={styles.givenFile}>
+          <span className={styles.givenName} title={f.name}>
+            {f.name}
+          </span>
+          <button type="button" className={styles.givenRemove} tabIndex={-1} disabled={busy} onClick={() => onRemove(i)} title={t("machines.removeFile", { name: f.name })} aria-label={t("machines.removeFile", { name: f.name })}>
+            <XIcon />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -140,7 +140,11 @@ function Continue({ onSend }) {
 // in the first row, and under it two sides.
 //
 // The prompt: enter runs it (⌘ / ctrl + enter, or shift + enter, makes a new line; there is no run
-// button), which starts Claude Code with it on every machine ticked (onRun(machine, prompt),
+// button), which starts Claude Code with it on every machine ticked, with the files given with it:
+// files and images dropped on the box, or pasted into it, listed under it by name, each with a cross
+// that takes it back; they are sent once (onUpload(files), resolving to their keys, null when
+// refused) and go to every machine, into the run's own folder there, where Claude is told to read
+// them (onRun(machine, prompt, keys),
 // resolving to the run, or null when refused), on no task, in the home folder there. Once run, the
 // prompt is emptied and stays as its placeholder (tab brings it back as text). A prompt that starts
 // with "/" is a tm command, not a prompt for Claude: "/restart" runs `tm restart` on every machine
@@ -185,11 +189,19 @@ function Continue({ onSend }) {
 // in touch has a cross at the right end of its row, which forgets it once confirmed (DELETE
 // /api/ai/machines/<name>): gone for good, it would stay in the list otherwise. onForget(name) then
 // tells the page, whose tree named the machine beside the folders it synced.
-export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, onAnswer, onContinue, onForget, onClose }) {
+export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload, onStop, onAnswer, onContinue, onForget, onClose }) {
   const { t } = useTranslation();
   const [machines, setMachines] = useState(null); // null until first answered
   const [error, setError] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [given, setGiven] = useState([]); // the Files dropped on the prompt, or pasted into it, to give with it
+  const [givenOver, setGivenOver] = useState(false); // a file is being dragged over the prompt
+  const give = (list) => {
+    const files = [...(list || [])];
+    if (files.length) setGiven((old) => [...old, ...files]);
+    return files.length > 0;
+  };
+  const draggedFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
   const [sent, setSent] = useState(null); // the prompt as it was last run: the placeholder of the emptied box, tab brings it back
   const [picked, setPicked] = useState(readPicked); // names; null: nothing chosen yet, a lone machine is
   const [busy, setBusy] = useState(false);
@@ -414,8 +426,14 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
     setBusy(true);
     try {
       if (isCommand) return await runCommand();
-      const started = (await Promise.all(targets.map((m) => onRun(m.name, prompt)))).filter(Boolean);
-      if (started.length) ran();
+      // the files given with the prompt are sent once, and go to every machine it is run on
+      const keys = given.length ? await onUpload(given) : [];
+      if (!keys) return;
+      const started = (await Promise.all(targets.map((m) => onRun(m.name, prompt, keys)))).filter(Boolean);
+      if (started.length) {
+        ran();
+        setGiven([]);
+      }
       showOneOf(started.map((r) => r.machine).filter(Boolean));
       stick.current = true;
     } finally {
@@ -428,7 +446,25 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
       <Modal isOpen={isOpen} onClose={onClose} title={t("machines.runTitle")} className={styles.modal} onEscape={prompt ? clear : undefined}>
         <div className={styles.body}>
           <div className={styles.top}>
-            <div className={styles.promptWrap}>
+            <div
+              className={styles.promptWrap}
+              data-over={givenOver}
+              onDragOver={(e) => {
+                if (!draggedFiles(e)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "copy";
+                setGivenOver(true);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) setGivenOver(false);
+              }}
+              onDrop={(e) => {
+                if (!draggedFiles(e)) return;
+                e.preventDefault();
+                setGivenOver(false);
+                give(e.dataTransfer.files);
+              }}
+            >
               <TextArea
                 ref={promptRef}
                 value={prompt}
@@ -436,6 +472,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
                 placeholder={sent || t("machines.promptHint")}
                 minHeight={68}
                 aria-label={t("machines.prompt")}
+                onPaste={(e) => {
+                  // an image copied, or files: given with the prompt, not pasted as text
+                  if (give(e.clipboardData?.files)) e.preventDefault();
+                }}
                 onChange={(e) => {
                   setPrompt(e.target.value);
                   setMenu({ off: false, index: 0 });
@@ -464,6 +504,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
                   }
                 }}
               />
+              <Given files={given} busy={busy} onRemove={(i) => setGiven((old) => old.filter((_, k) => k !== i))} />
               {options.length > 0 && (
                 <ul className={styles.commands} role="listbox">
                   {options.map((c, i) => (

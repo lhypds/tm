@@ -252,13 +252,19 @@ changed), `delta` `{ run, i, text }` (text appended to item `i`) and `remove` `{
 `GET /api/ai/runs`  
 Every run the server has, with its transcript: `{ runs }`.  
 
-`POST /api/ai/run` `{ work, repository?, rel, machine? }`  
+`POST /api/ai/file?name=<file name>`  
+The raw file as the body (up to 50 MB): a file to give with a run about to be started, dropped under a task's prompt.  
+201 `{ key, name, size }`; the server holds it for ten minutes, until `POST /api/ai/run` names its `key`.  
+
+`POST /api/ai/run` `{ work, repository?, rel, machine?, files? }`  
+`files` (optional) are the keys of the files given with the run (see above): the run's record folder, `.claude_<time>`, is made in the task folder as the run starts, on the machine that runs it, with the files in it, and the first prompt ends with their paths, for Claude to read them (an "Attached files" section); 400 when one is no longer held.  
 `machine` (optional) names the one of the folder's machines to run on, for a folder two machines sync (400 when it does not sync the folder; without it, one whose runner is connected, or else the first). Start Claude Code on that task: in the repository's source folder (`source_path`) for a repository's task, else in the task  
 folder, with the task folder readable either way, and the same first prompt as `tm run`. 201 `{ run }`, with its transcript;  
 409 while the task has a run going, 400 when the source folder is missing. For a task of a pushed folder, the run is asked of  
 that machine's runner, with the task's `task.txt` and `prompt.txt` as they are here (written there before the run when  
 they differ), and answered once the machine has started it (201) or refused (its error and status); 409 when the machine's  
-runner is not connected, or the folder was pushed without a machine id; 504 when the machine does not answer in 15 seconds.  
+runner is not connected, or the folder was pushed without a machine id; 504 when the machine does not answer in 15 seconds  
+(60 with files, which go to the machine in the command).  
 
 `GET /api/ai/machines`  
 The machines Claude Code can be run on from here: `{ machines: [{ name, seenAt, online, runner, linked, port }] }`, as `GET /api/spaces`  
@@ -305,7 +311,8 @@ Stop a run: Claude Code is interrupted and a pending question refused. `{ run }`
 A run that is over is also written into the task folder by the machine that ran it, as `.claude_<yyyyMMddHHmmss>/` (the  
 time it began; `-2`, `-3`... when two began the same second): `run.json`, the run as above with its transcript plus `input`  
 (the first prompt claude was given) and `machine` (where it ran); `task.txt` and `prompt.txt`, the task's own files as  
-they were (each when it had one); and `transcript.md`, the same to read. Dot folders go with the task when it is pushed or pulled, so a server  
+they were (each when it had one); `transcript.md`, the same to read; and the files given with the run, as they were dropped  
+(the folder is made as such a run starts, and has them alone until the run is over). Dot folders go with the task when it is pushed or pulled, so a server  
 shows the runs of the tasks pushed to it after they are over, whatever restarted meanwhile; `GET /api/task` lists them.  
 
 `GET /api/ai/saved/:folder?work=&repository=&rel=`  

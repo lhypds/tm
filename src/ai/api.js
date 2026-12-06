@@ -48,7 +48,10 @@ export const forgetMachine = (machine) => request(`/api/ai/machines/${encodeURIC
 
 // Start Claude Code on `machine` with `prompt` as it is, on no task, in the home folder there;
 // resolves to { run } with its transcript (409 when the machine's runner is not connected).
-export const startMachineRun = (machine, prompt) => request("/api/ai/machine/run", json("POST", { machine, prompt, ...here() }));
+// `files` are the keys of the files given with it (see uploadPromptFile; the same keys can go to
+// several machines).
+export const startMachineRun = (machine, prompt, files = []) =>
+  request("/api/ai/machine/run", json("POST", { machine, prompt, ...(files.length ? { files } : {}), ...here() }));
 
 // Run a tm command on `machine` ("/restart": `tm restart` there), started by its runner in a process
 // of its own; resolves to { ok, command, id } once started (400 when it is not a command that can be run
