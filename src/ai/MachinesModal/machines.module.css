@@ -171,15 +171,18 @@
 .rightHead {
   flex: none;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
   padding: 8px 12px;
   border-bottom: var(--line) solid var(--soft-line);
 }
 
 .rightName {
-  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
 }
 

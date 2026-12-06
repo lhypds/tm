@@ -58,12 +58,12 @@ function readPicked() {
 // end, one that failed is red; when it was run is at the right end of its row, and how it went is in
 // its tip.
 //
-// On the right the machine picked: its name and, when a run of Claude is shown, the command line
-// Claude Code was started with there (the run's `command`: the binary's path and its arguments, cut
-// to the row's width until clicked, then whole, on as many lines as it takes; a machine
-// that takes the / commands only says that instead), then one thing run on it, never several: the
-// sub item clicked, or, after a click on the
-// machine's own row and to begin with, the last one run. Its line says when and what, with how it
+// On the right the machine picked, in two rows: the folder the run shown works in there (its `cwd`;
+// the machine's name while no run of Claude is shown), and under it the command line Claude Code was
+// started with (the run's `command`: the binary's path and its arguments, cut to the row's width
+// until clicked, then whole, on as many lines as it takes; a machine that takes the / commands only
+// says that instead). Then one thing run on it, never several: the sub item clicked, or, after a
+// click on the machine's own row and to begin with, the last one run. Its line says when and what, with how it
 // goes at its right end; a run going has a stop button there (onStop(run)). Under a command's line,
 // what it prints as it prints it, as the terminal there does. Under a run's line, its transcript as
 // it grows, as the run dialog shows a task's: Claude's text, the tools it calls, and what it asks,
@@ -244,8 +244,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
     if (going.length || Object.values(commands || {}).some((c) => c.machine === name && !c.done)) return { text: t("ai.running") };
     return null;
   };
-  // Beside the machine's name: the command line Claude Code was started with, for the run shown (a
-  // machine whose tm is older tells none); else that the machine takes the / commands only.
+  // The head's two rows, for the run shown: the folder it works in (else the machine's name), and the
+  // command line Claude Code was started with (a machine whose tm is older tells none; else that the
+  // machine takes the / commands only).
+  const shownCwd = (shown?.kind === "run" && shown.run.cwd) || "";
   const shownCommand = (shown?.kind === "run" && shown.run.command) || "";
   const headNote = shownCommand || (sel && sel.linked && !sel.runner ? t("machines.commandsOnly") : "");
   // The side follows its end, whatever grew (a transcript grows with every word), until scrolled up.
@@ -418,7 +420,9 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onStop, o
               <div className={styles.right}>
                 {sel && (
                   <div className={styles.rightHead}>
-                    <span className={styles.rightName}>{sel.name}</span>
+                    <span className={styles.rightName} title={shownCwd || sel.name}>
+                      {shownCwd || sel.name}
+                    </span>
                     {headNote && (
                       <span
                         className={`muted ${styles.rightStatus}`}
