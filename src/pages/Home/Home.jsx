@@ -2801,6 +2801,7 @@ export default function Home({ all = false }) {
       <MachinesModal
         isOpen={machinesOpen}
         runs={ai.runs}
+        commands={ai.commands}
         onRun={ai.startOn}
         onOpenRun={(r) => setMachineRunId(r.id)}
         onStop={ai.stop}

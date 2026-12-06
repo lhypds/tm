@@ -6,7 +6,8 @@
 // server/ai/ai.js), reads the commands the server's browsers give (run, prompt, which runs a prompt on
 // no task, in the home folder here, answer, stop, forget, which
 // removes a run's record from the task folder here, see ai/record.js, and tm, which runs a tm command
-// here, `tm restart` say, in a process of its own, see utils/tmcommand.js; see ai/remote.js), carries
+// here, `tm restart` say, in a process of its own, see utils/tmcommand.js, and sends what it prints
+// back as `tm` events; see ai/remote.js), carries
 // each out on this machine's session (ai/session.js) and acknowledges it (an
 // `ack` event: ok, or the error for the browser). Every event of the session goes back as it happens,
 // POST /api/sync/ai/events, a snapshot of the runs first each time the connection is made, so the
@@ -29,6 +30,7 @@
 // sits here; the server's browser is where the run is answered, as before.
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const { TASK_FILE, PROMPT_FILE, TASK_FOLDER_RE, folderId, openFolder } = require('../utils/task');
 const { newEvent } = require('../utils/calendar');
@@ -37,10 +39,12 @@ const { resolveConfig } = require('../server/config');
 const { isDirectory, spaceOf, taskDirIn, taskDirsUnder, afterOf } = require('./task');
 const { deleteRecord } = require('./record');
 const { watchRuns } = require('./window');
-const { tmCommandOf, startTmCommand } = require('../utils/tmcommand');
+const { tmCommandOf, startTmCommand, followTmCommand, lastTmCommand } = require('../utils/tmcommand');
 
 const RETRY_MS = [2000, 5000, 15000, 60000];  // waits before connecting again, the last one repeating
 const FLUSH_MS = 50;                          // events are sent together after this long
+const TM_RECENT_MS = 10 * 60 * 1000;          // a tm command begun this long ago at most is told of again on connecting
+const TM_TEXT_MAX = 512 * 1024;               // what is kept of what a tm command printed, its end
 
 function httpError(status, message) {
   const e = new Error(message);
@@ -148,6 +152,45 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
     }
   }
 
+  // ---------- what the tm commands print ----------
+
+  // A tm command run for the server (the `tm` command) is followed in `commandLog`, by its id, and
+  // what it prints goes to the server as `tm` events, for its Machines dialog: { id, text } as it
+  // comes, { id, done: true, code } once it ended (code 0: done; null: not known). On connecting,
+  // each one followed is sent whole ({ id, command, startedAt, text, reset: true, done, code }), and
+  // so is the last one in the log when it is recent: after `tm restart` it is the new taskmgrd that
+  // tells how the command that restarted it went on.
+  const tmRuns = new Map();   // id -> { id, command, startedAt, text, done, code, stop() }
+
+  function followCommand({ id, command, startedAt, from }) {
+    if (tmRuns.has(id)) return;
+    for (const [k, c] of tmRuns) if (c.done && Date.now() - c.startedAt > TM_RECENT_MS) tmRuns.delete(k);
+    const c = { id, command, startedAt, text: '', done: false, code: null, stop: () => {} };
+    tmRuns.set(id, c);
+    c.stop = followTmCommand(commandLog, id, {
+      from,
+      onText: (text) => {
+        c.text = (c.text + text).slice(-TM_TEXT_MAX);
+        if (connected) enqueue('tm', { id, text });
+      },
+      onEnd: (code) => {
+        c.done = true;
+        c.code = code;
+        if (connected) enqueue('tm', { id, done: true, code });
+      }
+    }).stop;
+  }
+
+  function tellCommands() {
+    const last = lastTmCommand(commandLog);
+    if (last && Date.now() - last.startedAt < TM_RECENT_MS) followCommand(last);
+    for (const c of tmRuns.values()) enqueue('tm', { id: c.id, command: c.command, startedAt: c.startedAt, text: c.text, reset: true, done: c.done, code: c.code });
+  }
+
+  const sizeOf = (file) => {
+    try { return fs.statSync(file).size; } catch (e) { return 0; }
+  };
+
   // ---------- the commands ----------
 
   // The task the command names, here: its space by work and repository as in taskmgr.json now, its
@@ -248,7 +291,10 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
           // in a terminal window here where there is one (macOS, Windows).
           const name = tmCommandOf(cmd.command);
           if (!name) throw httpError(400, `"${cmd.command}" is not a tm command that can be run from the server.`);
-          startTmCommand(name, commandLog, { ...commandWindow, warn: (m) => warn(`runner: ${m}`) });
+          const id = /^[\w-]+$/.test(String(cmd.run || '')) ? String(cmd.run) : crypto.randomBytes(6).toString('hex');
+          const from = sizeOf(commandLog);
+          startTmCommand(name, commandLog, { ...commandWindow, id, warn: (m) => warn(`runner: ${m}`) });
+          followCommand({ id, command: name, startedAt: Date.now(), from });
           log(`runner: tm ${name} started for the server (its output: ${commandLog})`);
           break;
         }
@@ -310,6 +356,7 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
     const snapshot = session.listRuns(true);
     const off = session.subscribe((event, data) => { if (connected) enqueue(event, data); });
     enqueue('snapshot', { runs: snapshot });
+    tellCommands();
     try {
       for await (const msg of sseMessages(res.body)) {
         if (msg.event !== 'command') continue;
@@ -351,6 +398,7 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
       if (abort) abort.abort();
       if (unwatch) unwatch();
       offNoWindow();
+      for (const c of tmRuns.values()) c.stop();
     }
   };
 }

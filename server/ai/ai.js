@@ -21,13 +21,18 @@
 //   POST   /api/ai/machine/run       { machine, prompt }: start Claude Code on that machine with the prompt as
 //                                    it is, on no task, in its user's home folder; 201 { run }
 //   POST   /api/ai/machine/command   { machine, command }: run a tm command ("/restart") on that machine, in a
-//                                    process of its own there; { ok: true, command }
+//                                    process of its own there; { ok: true, command, id }, `id` naming it in
+//                                    the `command` events that carry what it prints
 //   POST   /api/ai/runs/:id/answer   { pending, decision } or { pending, answers }: answer the run's question; { run }
 //   POST   /api/ai/runs/:id/stop     stop the run; { run }
 //   GET    /api/ai/saved/:folder     ?work&repository&rel: a run's record in the task folder (see ai/record.js); { run }
 //   DELETE /api/ai/saved/:folder     ?work&repository&rel: remove that record; { ok: true }
 //
-// The event stream starts with `snapshot` { runs } (the runs with their transcripts), then sends
+// The event stream starts with `snapshot` { runs, commands } (the runs with their transcripts, and the
+// tm commands given to the machines with what they printed so far), then sends
+// `command` { id, machine, command, startedAt, text, reset, done, code } (a tm command on a machine:
+// `text` is what it printed since the last one, or all of it with `reset`; `done` once it ended,
+// with its exit `code`, null when not known),
 // `run` (a run's state: status, pending question...), `item` { run, i, item } (one item of a run's
 // transcript, new or changed), `delta` { run, i, text } (text appended to a transcript item) and
 // `remove` { run } as they happen, with a comment every 25 seconds to keep the connection.
@@ -117,7 +122,7 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
   app.get('/api/ai/events', (req, res) => {
     const offs = [];
     const send = eventStream(req, res, () => offs.forEach(off => off()));
-    send('snapshot', { runs: allRuns() });
+    send('snapshot', { runs: allRuns(), commands: remote.listCommands() });
     offs.push(session.subscribe(send), remote.subscribe(send));
   });
 
@@ -252,8 +257,8 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const body = req.body || {};
     const name = String(body.machine || '');
     if (!name) throw httpError(400, 'Missing machine.');
-    const command = await remote.tmCommand(name, body.command);
-    res.json({ ok: true, command });
+    const c = await remote.tmCommand(name, body.command);
+    res.json({ ok: true, command: c.command, id: c.id });
   });
 
   app.post('/api/ai/runs/:id/answer', async (req, res) => {

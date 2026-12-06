@@ -1,19 +1,35 @@
-/* The Machines dialog (see MachinesModal): the prompt, the machines under it in a faint frame, as
-   the runs under a task's prompt are (RunList), and the run button at the bottom right. Its width
-   is the Modal's (92% of the screen, so that on a phone it keeps clear of the edges), up to 560px. */
-.modal {
-  max-width: 560px;
+/* The Machines dialog (see MachinesModal), laid out as a terminal is used: the prompt and the run
+   button in the first row, the machines under it in a faint frame, as the runs under a task's prompt
+   are (RunList), and the result area filling the rest. Its width is the Modal's (92% of the screen,
+   so that on a phone it keeps clear of the edges), up to 960px, and it is 84% of the screen tall. */
+.modal.modal {
+  max-width: 960px;
+  height: 84vh;
 }
 
 .body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  height: 100%;
 }
 
-/* The prompt: tall enough for a few lines to begin with; its handle makes it taller or shorter. */
+/* The first row: the prompt, and the run button at its right, as tall as the prompt's first lines. */
+.top {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.runButton.runButton {
+  flex: none;
+  height: 56px;
+}
+
+/* The prompt: a couple of lines to begin with; its handle makes it taller or shorter. */
 .prompt {
-  height: 200px;
+  height: 56px;
 }
 
 /* Once run, the prompt is the placeholder of the emptied box (tab brings it back as text). */
@@ -39,7 +55,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 40vh;
+  flex: none;
+  max-height: 24vh;
   overflow-y: auto;
   border: var(--line) solid var(--soft-line);
 }
@@ -126,11 +143,77 @@
   height: 10px;
 }
 
-.actions {
+/* The result area: what the commands print on their machines, as a terminal shows it, in a frame
+   as the prompt's, filling what is left of the dialog and scrolling in itself. */
+.output {
+  flex: 1;
+  min-height: 120px;
+  padding: 10px 12px;
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
+  flex-direction: column;
   gap: 12px;
+  overflow-y: auto;
+  border: var(--line) solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  line-height: 1.5;
+  outline: none;
+  user-select: text;
+}
+
+.outputHint {
+  color: var(--muted);
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* A command's first line: when, `<machine> $ tm restart`, and how it goes at the right end. */
+.entryHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.entryWhen {
+  flex: none;
+  color: var(--muted);
+}
+
+.entryCommand {
+  min-width: 0;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.entryState {
+  margin-left: auto;
+  min-width: 0;
+  text-align: right;
+  color: var(--ok);
+  word-break: break-word;
+}
+
+.entryState[data-going="true"] {
+  color: var(--muted);
+}
+
+.entryState[data-bad="true"] {
+  color: var(--err);
+}
+
+/* What it printed, as it was: a line wider than the area (pm2's table) is not folded, the text
+   scrolls sideways. */
+.entryText {
+  margin: 0;
+  font: inherit;
+  white-space: pre;
+  overflow-x: auto;
 }
 
 /* Forget a machine that is not in touch: a small cross at the right end of its row, as a run's
@@ -167,6 +250,8 @@
 /* The prompt and, under its first line while a tm command is being typed ("/"), the commands that fit. */
 .promptWrap {
   position: relative;
+  flex: 1;
+  min-width: 0;
 }
 
 .commands {

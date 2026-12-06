@@ -16,13 +16,33 @@
 // detached from the window, so closing the window does not stop it; on Windows it shares the window's
 // console (detached, each console program it starts would open a blank window of its own), so closing
 // the window ends it.
+//
+// Each command has an id, and the log says where it begins and how it ended:
+//
+//   2026-12-06T10:00:00.000Z tm restart [3f9a1c2b4d5e]
+//   ...what it prints...
+//   2026-12-06T10:00:04.000Z tm restart [3f9a1c2b4d5e] exit 0
+//
+// so that what it prints can be read back from the log by its id (followTmCommand), by the taskmgrd
+// that started it or, after a restart, by the next one (lastTmCommand): the server's Machines dialog
+// shows it (see ai/runner.js). The last line is written by a process that waits for the command
+// (this file run with --run, the command its child), since nothing else outlives a restart.
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { StringDecoder } = require('string_decoder');
+const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
 const POLL_MS = 150;   // how often the window looks at the log
+const IDLE_MS = 10 * 60 * 1000;   // a command followed that prints nothing for this long is given up
+const LAST_BYTES = 256 * 1024;    // how far back from the log's end the last command is looked for
+
+const newId = () => crypto.randomBytes(6).toString('hex');
+const headOf = (command, id) => `${new Date().toISOString()} tm ${command} [${id}]\n`;
+// The line saying how the command `id` ended, wherever it is in a text (the command's last line may
+// have had no line end): [whole, how], `how` its exit code or the signal that ended it.
+const endOf = (id) => new RegExp(`\\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z tm [a-z]+ \\[${id}\\] exit (\\S+)\\r?\\n`);
 
 // The commands that can be run this way: the ones that do their work and exit, without a terminal.
 const TM_COMMANDS = ['restart', 'start', 'stop', 'push', 'pull', 'status'];
@@ -37,33 +57,54 @@ function tmCommandOf(text) {
 // Start `tm <command>` on its own; returns once it is on its way (how it ends is in `logFile`).
 // `terminal` is which terminal the window is on macOS ("terminal" or "iterm") and `closeAfter` the
 // seconds it stays after the command (0: until Enter); `warn(message)` is told when no window could
-// be opened (the command then runs in the background). Throws when `command` is not one of TM_COMMANDS.
-function startTmCommand(command, logFile, { terminal = 'terminal', closeAfter = 10, warn = () => {} } = {}) {
+// be opened (the command then runs in the background). `id` names the command in the log (letters,
+// digits, - and _; one is made when not given). Throws when `command` is not one of TM_COMMANDS.
+function startTmCommand(command, logFile, { id = newId(), terminal = 'terminal', closeAfter = 10, warn = () => {} } = {}) {
   if (!TM_COMMANDS.includes(command)) throw new Error(`"${command}" is not a tm command that can be run this way (${TM_COMMANDS.join(', ')}).`);
+  if (!/^[\w-]+$/.test(id)) throw new Error(`"${id}" cannot be the id of a tm command.`);
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   const background = () => {
-    const child = spawn(process.execPath, [__filename, command, logFile], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true });
+    const child = spawn(process.execPath, [__filename, command, logFile, id], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true });
     child.on('error', (e) => warn(`tm ${command}: cannot start it: ${e.message}`));
     child.unref();
   };
   if (process.platform !== 'darwin' && process.platform !== 'win32') return background();
   const { openTerminal } = require('./terminal');
-  openTerminal(`tm ${command}`, [__filename, '--show', command, logFile, terminal, String(closeAfter)], terminal, (error) => {
+  openTerminal(`tm ${command}`, [__filename, '--show', command, logFile, terminal, String(closeAfter), id], terminal, (error) => {
     warn(`tm ${command}: ${error}; running it in the background`);
     background();
   });
 }
 
-// The command itself, appending to the log (the file `out` is open on).
-function spawnCommand(command, out, detached = true) {
-  fs.writeSync(out, `${new Date().toISOString()} tm ${command}\n`);
-  return spawn(process.execPath, [path.join(ROOT, 'cli.js'), command], { cwd: ROOT, detached, stdio: ['ignore', out, out], windowsHide: true });
+// The command, appending to the log (the file `out` is open on) after the line saying it begins:
+// the process that waits for it (see run), which writes how it ended and exits as it did.
+function spawnCommand(command, id, out, detached = true) {
+  fs.writeSync(out, headOf(command, id));
+  return spawn(process.execPath, [__filename, '--run', command, id], { cwd: ROOT, detached, stdio: ['ignore', out, out], windowsHide: true });
 }
 
-// The go-between: `node utils/tmcommand.js <command> <logFile>`.
-function goBetween(command, logFile) {
+// The command itself and its last line: `node utils/tmcommand.js --run <command> <id>`, its output
+// the log.
+function run(command, id) {
+  const ended = (how) => {
+    try { fs.writeSync(1, `${new Date().toISOString()} tm ${command} [${id}] exit ${how}\n`); } catch (e) { /* nowhere to say it */ }
+  };
+  const child = spawn(process.execPath, [path.join(ROOT, 'cli.js'), command], { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
+  child.on('error', (e) => {
+    try { fs.writeSync(1, `cannot start tm ${command}: ${e.message}\n`); } catch (err) { /* nowhere to say it */ }
+    ended(1);
+    process.exit(1);
+  });
+  child.on('exit', (code, signal) => {
+    ended(signal || code);
+    process.exit(code || (signal ? 1 : 0));
+  });
+}
+
+// The go-between: `node utils/tmcommand.js <command> <logFile> <id>`.
+function goBetween(command, logFile, id) {
   const out = fs.openSync(logFile, 'a');
-  const child = spawnCommand(command, out);
+  const child = spawnCommand(command, id, out);
   child.on('error', (e) => {
     try { fs.writeSync(out, `cannot start tm ${command}: ${e.message}\n`); } catch (err) { /* nowhere to say it */ }
     process.exit(1);
@@ -74,9 +115,9 @@ function goBetween(command, logFile) {
   });
 }
 
-// The window: `node utils/tmcommand.js --show <command> <logFile> [terminal] [closeAfter]`. Starts the
+// The window: `node utils/tmcommand.js --show <command> <logFile> [terminal] [closeAfter] [id]`. Starts the
 // command and prints what it appends to the log, then how it ended, and closes the window.
-function show(command, logFile, terminal = 'terminal', closeAfter = 10) {
+function show(command, logFile, terminal = 'terminal', closeAfter = 10, id = newId()) {
   const { waitToClose } = require('./terminal');
   const color = !!process.stdout.isTTY && !process.env.NO_COLOR;
   const paint = (code) => (s) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -85,8 +126,9 @@ function show(command, logFile, terminal = 'terminal', closeAfter = 10) {
 
   const out = fs.openSync(logFile, 'a');
   let pos = fs.fstatSync(out).size;   // what the log had before is not this command's
-  const child = spawnCommand(command, out, process.platform !== 'win32');
-  pos = Math.min(fs.fstatSync(out).size, pos + Buffer.byteLength(`${new Date().toISOString()} tm ${command}\n`));
+  const child = spawnCommand(command, id, out, process.platform !== 'win32');
+  pos = Math.min(fs.fstatSync(out).size, pos + Buffer.byteLength(headOf(command, id)));
+  const ending = endOf(id);   // the log's line saying how it ended is not shown: the window says it
   process.stdout.write(`${bold(`tm ${command}`)}\n\n`);
 
   let last = '\n';
@@ -99,7 +141,7 @@ function show(command, logFile, terminal = 'terminal', closeAfter = 10) {
       try { n = fs.readSync(read, buf, 0, buf.length, pos); } catch (e) { return; }
       if (!n) return;
       pos += n;
-      const text = decoder.write(buf.subarray(0, n));
+      const text = decoder.write(buf.subarray(0, n)).replace(ending, '');
       if (!text) continue;
       last = text.slice(-1);
       process.stdout.write(text);
@@ -116,13 +158,116 @@ function show(command, logFile, terminal = 'terminal', closeAfter = 10) {
   child.on('exit', (code, signal) => end(code || (signal ? 1 : 0), code === 0 ? green(`tm ${command} done.`) : red(`tm ${command} failed (${signal || `exit code ${code}`}).`)));
 }
 
+// Follow what the command `id` prints, read from the log from byte `from` on (where the log ended
+// before the command, or where its first line is): onText(text) is given it as it comes, whole lines
+// at a time, and onEnd(how) how it ended, once: its exit code (0: done), the name of the signal that
+// ended it, or null when it printed nothing for IDLE_MS and is given up (its window closed, say).
+// Returns the way to stop following.
+function followTmCommand(logFile, id, { from = 0, onText = () => {}, onEnd = () => {} } = {}) {
+  const decoder = new StringDecoder('utf8');
+  const buf = Buffer.alloc(64 * 1024);
+  const head = new RegExp(`(^|\\n)\\S+ tm [a-z]+ \\[${id}\\]\\r?\\n`);
+  const ending = endOf(id);
+  let pos = from;
+  let rest = '';        // read and not yet given: before the first line, then a line not yet whole
+  let begun = false;
+  let quietSince = Date.now();
+  let timer = null;
+  const stop = () => {
+    if (timer) clearInterval(timer);
+    timer = null;
+  };
+  const finish = (how) => {
+    stop();
+    onEnd(how);
+  };
+  const pump = () => {
+    let fd;
+    try { fd = fs.openSync(logFile, 'r'); } catch (e) { fd = null; }
+    if (fd !== null) {
+      try {
+        const size = fs.fstatSync(fd).size;
+        if (size < pos) pos = 0;   // the log was cut short (kept under its size, see utils/logfile.js)
+        for (;;) {
+          const n = fs.readSync(fd, buf, 0, buf.length, pos);
+          if (!n) break;
+          pos += n;
+          rest += decoder.write(buf.subarray(0, n));
+          quietSince = Date.now();
+        }
+      } catch (e) { /* the next look reads on */ } finally {
+        fs.closeSync(fd);
+      }
+    }
+    if (!begun) {
+      const m = head.exec(rest);
+      if (!m) {
+        rest = rest.slice(rest.lastIndexOf('\n') + 1);   // only the line being written may yet be its first
+      } else {
+        begun = true;
+        rest = rest.slice(m.index + m[0].length);
+      }
+    }
+    if (begun && rest) {
+      const m = ending.exec(rest);
+      if (m) {
+        if (m.index) onText(rest.slice(0, m.index));
+        rest = '';
+        const code = /^-?\d+$/.test(m[1]) ? Number(m[1]) : m[1];
+        return finish(code);
+      }
+      const whole = rest.lastIndexOf('\n') + 1;
+      if (whole) {
+        onText(rest.slice(0, whole));
+        rest = rest.slice(whole);
+      }
+    }
+    if (Date.now() - quietSince > IDLE_MS) {
+      if (begun && rest) onText(rest);
+      finish(null);
+    }
+  };
+  timer = setInterval(pump, POLL_MS);
+  return { stop };
+}
+
+// The last command the log tells of, looked for in its last LAST_BYTES: { id, command, startedAt (ms),
+// from }, `from` the byte its first line begins at (see followTmCommand), or null when there is none.
+function lastTmCommand(logFile) {
+  let fd;
+  try { fd = fs.openSync(logFile, 'r'); } catch (e) { return null; }
+  try {
+    const size = fs.fstatSync(fd).size;
+    const start = Math.max(0, size - LAST_BYTES);
+    const buf = Buffer.alloc(size - start);
+    const n = fs.readSync(fd, buf, 0, buf.length, start);
+    const text = buf.toString('latin1', 0, n);   // a byte a character: an index is a place in the file
+    const re = /(?:^|\n)(\S+) tm ([a-z]+) \[([\w-]+)\]\r?\n/g;
+    let last = null;
+    for (let m; (m = re.exec(text));) last = m;
+    if (!last || !TM_COMMANDS.includes(last[2])) return null;
+    return { id: last[3], command: last[2], startedAt: Date.parse(last[1]) || Date.now(), from: start + last.index };
+  } catch (e) {
+    return null;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 if (require.main === module) {
   const args = process.argv.slice(2);
   const shown = args[0] === '--show';
-  const [command, logFile, terminal, closeAfter] = shown ? args.slice(1) : args;
-  if (!TM_COMMANDS.includes(command) || !logFile) process.exit(2);
-  if (shown) show(command, logFile, terminal === 'iterm' ? 'iterm' : 'terminal', Number(closeAfter) >= 0 ? Number(closeAfter) : 10);
-  else goBetween(command, logFile);
+  const ran = args[0] === '--run';
+  const idOf = (v) => (/^[\w-]+$/.test(v || '') ? v : newId());
+  if (ran) {
+    if (!TM_COMMANDS.includes(args[1])) process.exit(2);
+    run(args[1], idOf(args[2]));
+  } else {
+    const [command, logFile, a, b, c] = shown ? args.slice(1) : args;
+    if (!TM_COMMANDS.includes(command) || !logFile) process.exit(2);
+    if (shown) show(command, logFile, a === 'iterm' ? 'iterm' : 'terminal', Number(b) >= 0 ? Number(b) : 10, idOf(c));
+    else goBetween(command, logFile, idOf(a));
+  }
 }
 
-module.exports = { TM_COMMANDS, tmCommandOf, startTmCommand };
+module.exports = { TM_COMMANDS, tmCommandOf, startTmCommand, followTmCommand, lastTmCommand };

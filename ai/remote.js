@@ -2,7 +2,7 @@
 // pushes from taskmgrd (server/sync.js), a task of a pushed copy is run where its tasks, the source
 // code and the claude login are: on the machine that pushed it, by its taskmgrd (ai/runner.js, with
 // AI_RUNNER=1 in its .env). That runner keeps one connection open here (GET /api/sync/ai/commands in
-// server/ai/ai.js) and gets the browsers' commands over it: run, prompt, answer, stop, forget, tm (command),
+// server/ai/ai.js) and gets the browsers' commands over it: run, prompt, answer, stop, forget, tm (a tm command, whose output comes back as `tm` events),
 // and three that are not about Claude Code, for the browser that is on that machine: open (a folder, in
 // its file manager), code (a repository's source code, in its VS Code) and calendar (a new event in its Apple Calendar). Every taskmgrd keeps that
 // connection, so those and tm reach a machine without AI_RUNNER=1 too (`linked`); the runs need it
@@ -30,6 +30,9 @@ const runs = new Map();        // id -> run: the machine's publicRun, items incl
 const machines = new Map();    // machine -> { send(command), close(), since, ai, port }: the connection of its runner
 const waiting = new Map();     // command id -> { machine, resolve, reject, timer }
 const listeners = new Set();   // (event, data) => void, the browsers following the runs
+const commands = new Map();    // id -> { id, machine, command, startedAt, text, done, code }: the tm commands given, and what they printed
+const COMMANDS_MAX = 50;             // how many tm commands are kept, the latest
+const COMMAND_TEXT_MAX = 512 * 1024; // what is kept of what one printed, its end
 
 const newId = () => crypto.randomBytes(6).toString('hex');
 
@@ -247,15 +250,61 @@ function forgetRecord(machine, task, folder) {
   return command(machine, { type: 'forget', work: task.work, repository: task.repository, rel: task.rel, folder });
 }
 
+// The tm commands given to the machines, the latest COMMANDS_MAX, each with what it printed so far.
+const listCommands = () => [...commands.values()].map(c => ({ ...c }));
+
+// What the runner of `machine` tells of a tm command (see ai/runner.js): text it printed ({ id, text }),
+// how it ended ({ id, done, code }), or the command whole ({ id, command, startedAt, text, reset: true,
+// done, code }, on connecting; it may be one this server has not heard of, given before it restarted).
+// The browsers get it as a `command` event: { id, machine, command, startedAt, text, reset, done, code },
+// `text` what to add to what they have, or, with `reset`, all of it.
+function tmOutput(machine, data) {
+  if (!data || typeof data.id !== 'string') return;
+  let c = commands.get(data.id);
+  if (c && c.machine !== machine) return;
+  if (!c) {
+    const name = tmCommandOf(data.command);
+    if (!name) return;
+    c = { id: data.id, machine, command: name, startedAt: Number(data.startedAt) || Date.now(), text: '', done: false, code: null };
+    keepCommand(c);
+  }
+  const text = typeof data.text === 'string' ? data.text : '';
+  if (data.reset) c.text = '';
+  c.text = (c.text + text).slice(-COMMAND_TEXT_MAX);
+  if (data.done) {
+    c.done = true;
+    c.code = data.code === undefined ? null : data.code;
+  }
+  emit('command', { id: c.id, machine, command: c.command, startedAt: c.startedAt, text, reset: !!data.reset, done: c.done, code: c.code });
+}
+
+function keepCommand(c) {
+  commands.set(c.id, c);
+  for (const id of commands.keys()) {
+    if (commands.size <= COMMANDS_MAX) break;
+    commands.delete(id);
+  }
+}
+
 // Have `machine` run a tm command (`text`: "/restart" or "restart", one of TM_COMMANDS, no arguments)
-// in a process of its own (see utils/tmcommand.js). Resolves to the command's name once the machine
-// has started it: how it ends is in the machine's logs/command.log, and a restart shows as its runner
+// in a process of its own (see utils/tmcommand.js). Resolves to the command as it is kept here
+// ({ id, machine, command, startedAt, text, done, code }) once the machine has started it: what it
+// prints and how it ends come as `command` events (see tmOutput; a machine whose tm is older sends
+// none), are in the machine's logs/command.log too, and a restart shows as its runner
 // connecting again.
 async function tmCommand(machine, text) {
   const name = tmCommandOf(text);
   if (!name) throw httpError(400, `Not a tm command that can be run on a machine: ${String(text || '').trim() || '(empty)'}. One of: ${TM_COMMANDS.map(c => `/${c}`).join(', ')}.`);
-  await command(machine, { type: 'tm', command: name });
-  return name;
+  const c = { id: newId(), machine, command: name, startedAt: Date.now(), text: '', done: false, code: null };
+  keepCommand(c);
+  try {
+    await command(machine, { type: 'tm', command: name, run: c.id });
+  } catch (e) {
+    commands.delete(c.id);
+    throw e;
+  }
+  emit('command', { ...c, reset: true });
+  return { ...c };
 }
 
 // Have `machine` open a folder in its file manager (Finder, Explorer), for the browser that is on it:
@@ -338,6 +387,9 @@ function receive(machine, events) {
         emit('remove', { run: r.id });
         break;
       }
+      case 'tm':
+        tmOutput(machine, data);
+        break;
       case 'ack':
         ack(machine, data);
         break;
@@ -347,4 +399,4 @@ function receive(machine, events) {
   }
 }
 
-module.exports = { subscribe, listRuns, publicRun, has, isConnected, isLinked, connected, connect, receive, startRun, startPrompt, answerRun, stopRun, forgetRecord, tmCommand, openFolder, openCode, newEvent };
+module.exports = { subscribe, listRuns, publicRun, has, isConnected, isLinked, connected, connect, receive, startRun, startPrompt, answerRun, stopRun, forgetRecord, tmCommand, listCommands, openFolder, openCode, newEvent };

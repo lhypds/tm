@@ -18,12 +18,15 @@ export const isMachineRun = (r) => !!r?.task?.free && !r.task.work;
 // api.startRun) and, for a folder two machines sync, the one to run on (null: the server picks).
 // startOn(machine, prompt) starts a run on no task, on a machine (the Machines dialog);
 // startIn(space, { prompt, text, after }) one in a space, on no task either (the new task dialog's Execute).
+// `commands` is the tm commands given to the machines (the Machines dialog's "/restart"), by id:
+// { id, machine, command, startedAt, text, done, code }, `text` what the command printed so far.
 // `going` is the runs still going (running or queued) that are not the Machines dialog's, oldest
 // first, for the header's playlist (the Machines dialog lists its own, see isMachineRun).
 // onAsk(run) is called when a run gets a question for the user, whatever task is shown; onEnd(run)
 // when a run seen going here is over (done, failed or stopped; not for one found over already).
 export default function useRuns({ onAsk, onEnd } = {}) {
   const [runs, setRuns] = useState({});
+  const [commands, setCommands] = useState({});
   const askRef = useRef(onAsk);
   askRef.current = onAsk;
   const endRef = useRef(onEnd);
@@ -36,7 +39,8 @@ export default function useRuns({ onAsk, onEnd } = {}) {
     const parse = (e) => JSON.parse(e.data);
     // The server's state, whole: on connecting, and again after a reconnection (the browser's own).
     es.addEventListener("snapshot", (e) => {
-      const list = parse(e).runs;
+      const { runs: list, commands: given = [] } = parse(e);
+      setCommands(Object.fromEntries(given.map((c) => [c.id, c])));
       going.current = new Set(list.filter(isGoing).map((r) => r.id));
       setRuns(Object.fromEntries(list.map((r) => [r.id, r])));
     });
@@ -70,6 +74,10 @@ export default function useRuns({ onAsk, onEnd } = {}) {
         items[i] = { ...it, text: (it.text || "") + text };
         return { ...prev, [run]: { ...old, items } };
       });
+    });
+    es.addEventListener("command", (e) => {
+      const { text = "", reset, ...c } = parse(e);
+      setCommands((prev) => ({ ...prev, [c.id]: { ...prev[c.id], ...c, text: reset ? text : (prev[c.id]?.text || "") + text } }));
     });
     es.addEventListener("remove", (e) => {
       const { run } = parse(e);
@@ -163,5 +171,5 @@ export default function useRuns({ onAsk, onEnd } = {}) {
     [runs],
   );
 
-  return { runs, going: goingRuns, runFor, start, startOn, startIn, answer, stop };
+  return { runs, commands, going: goingRuns, runFor, start, startOn, startIn, answer, stop };
 }

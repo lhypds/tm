@@ -15,6 +15,13 @@ const REFRESH_MS = 5000; // how often the machines are asked for while the dialo
 // The tm commands a machine can be given, typed as "/restart" (TM_COMMANDS in utils/tmcommand.js).
 const COMMANDS = ["restart", "start", "stop", "push", "pull", "status"];
 const PICKED_KEY = "machines.picked"; // the names of the machines ticked, kept for the next time
+const SHOWN_MAX = 30; // how many commands the result area keeps, the latest
+
+// What a command printed, as plain text: no colour codes, a line rewritten in place as lines.
+const plain = (text) =>
+  String(text || "")
+    .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
+    .replace(/\r\n?/g, "\n");
 
 function readPicked() {
   try {
@@ -43,15 +50,24 @@ function readPicked() {
 // on every machine ticked, as a prompt does (POST /api/ai/machine/command; each
 // machine starts it in a process of its own, so a restart of the daemon that got the command goes
 // through). While only "/" and the start of a name are typed, the commands that fit are listed
-// under the first line (↑ / ↓ move, enter or tab takes one, a click too). A toast tells which machines started it, and what the
-// others answered.
+// under the first line (↑ / ↓ move, enter or tab takes one, a click too).
+//
+// The dialog is laid out as a terminal is used: the prompt and the run button in the first row, the
+// machines under it, and the result area filling the rest, framed as the prompt is, showing what each command prints on
+// its machine as it prints it, as the terminal there does: for every machine a command was given,
+// a line saying when, where and what (`<machine> $ tm restart`) with how it goes at its right end
+// (running, done, failed with its exit code, or what the machine answered when it refused), then the
+// output. `commands` is every tm command the server has, by id, with its output so far (see useRuns);
+// the area shows those given from this dialog since the page was loaded, oldest first, and follows
+// the end while it is scrolled to the end. A machine whose tm is older sends no output: its command
+// stays "running".
 //
 // The machine this computer is (see @utils/here: found by itself, where the browser lets the page
 // ask) says so beside its name, "this device": its folders are opened on it. A machine that is not
 // in touch has a cross at the right end of its row, which forgets it once confirmed (DELETE
 // /api/ai/machines/<name>): gone for good, it would stay in the list otherwise. onForget(name) then
 // tells the page, whose tree named the machine beside the folders it synced.
-export default function MachinesModal({ isOpen, runs, onRun, onOpenRun, onStop, onForget, onClose }) {
+export default function MachinesModal({ isOpen, runs, commands, onRun, onOpenRun, onStop, onForget, onClose }) {
   const { t } = useTranslation();
   const [machines, setMachines] = useState(null); // null until first answered
   const [error, setError] = useState("");
@@ -65,6 +81,9 @@ export default function MachinesModal({ isOpen, runs, onRun, onOpenRun, onStop, 
   const [forgetting, setForgetting] = useState(null); // the name of the machine asked to be forgotten
   const [forgetBusy, setForgetBusy] = useState(false);
   const loadRef = useRef(null);
+  const [shown, setShown] = useState([]); // the commands given here: { key, machine, command, at, id } or { ..., error }
+  const outRef = useRef(null);
+  const stick = useRef(true); // the result area is at its end, and follows it
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -159,30 +178,32 @@ export default function MachinesModal({ isOpen, runs, onRun, onOpenRun, onStop, 
     setPrompt("");
   };
   const runCommand = async () => {
+    const command = prompt.trim();
+    const at = Date.now();
     const results = await Promise.all(
       targets.map((m) =>
-        api.runMachineCommand(m.name, prompt.trim()).then(
-          (d) => ({ name: m.name, command: d.command }),
-          (e) => ({ name: m.name, error: e.message }),
+        api.runMachineCommand(m.name, command).then(
+          (d) => ({ key: d.id || `${at}.${m.name}`, machine: m.name, command: `tm ${d.command}`, at, id: d.id }),
+          (e) => ({ key: `${at}.${m.name}`, machine: m.name, command, at, error: e.message }),
         ),
       ),
     );
-    const ok = results.filter((r) => !r.error);
-    const bad = results.filter((r) => r.error);
-    if (ok.length) ran();
-    const lines = [
-      ...(ok.length
-        ? [
-            t("machines.commandStarted", {
-              command: `tm ${ok[0].command}`,
-              machines: ok.map((r) => r.name).join(", "),
-            }),
-          ]
-        : []),
-      // one refusal said once when every machine answers the same (not a tm command, say)
-      ...(bad.length && bad.every((r) => r.error === bad[0].error) && !ok.length ? [bad[0].error] : bad.map((r) => `${r.name}: ${r.error}`)),
-    ];
-    showToast(lines.join("; "), bad.length ? 6000 : 3000, "bottom", bad.length ? "error" : "");
+    if (results.some((r) => !r.error)) ran();
+    stick.current = true; // what was just run is shown, wherever the area was
+    setShown((list) => [...list, ...results].slice(-SHOWN_MAX));
+  };
+  const shownText = shown.map((s) => commands?.[s.id]?.text?.length || 0).join();
+  useEffect(() => {
+    const el = outRef.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [shown, shownText, isOpen]);
+  const commandState = (s) => {
+    const c = commands?.[s.id];
+    if (s.error) return { text: s.error, bad: true };
+    if (!c?.done) return { text: t("ai.running") };
+    if (c.code === 0) return { text: t("machines.commandDone") };
+    if (c.code === null || c.code === undefined) return { text: t("machines.commandLost"), bad: true };
+    return { text: t("machines.commandFailed", { code: c.code }), bad: true };
   };
   // The commands that fit what is typed, while it is only "/" and the start of a name.
   const typed = /^\/[a-z]*$/i.test(prompt) ? prompt.slice(1).toLowerCase() : null;
@@ -215,57 +236,62 @@ export default function MachinesModal({ isOpen, runs, onRun, onOpenRun, onStop, 
     <>
       <Modal isOpen={isOpen} onClose={onClose} title={t("machines.runTitle")} className={styles.modal} onEscape={prompt ? clear : undefined}>
         <div className={styles.body}>
-          <div className={styles.promptWrap}>
-            <TextArea
-              ref={promptRef}
-              value={prompt}
-              className={styles.prompt}
-              placeholder={sent || ""}
-              minHeight={80}
-              aria-label={t("machines.prompt")}
-              onChange={(e) => {
-                setPrompt(e.target.value);
-                setMenu({ off: false, index: 0 });
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                  e.preventDefault();
-                  run();
-                } else if (e.key === "Tab" && !e.shiftKey && !prompt && sent) {
-                  e.preventDefault();
-                  setPrompt(sent);
-                  setMenu({ off: true, index: 0 });
-                } else if (options.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-                  e.preventDefault();
-                  setMenu({
-                    off: false,
-                    index: (optionIndex + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length,
-                  });
-                } else if (options.length && (e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  take(options[optionIndex]);
-                }
-              }}
-            />
-            {options.length > 0 && (
-              <ul className={styles.commands} role="listbox">
-                {options.map((c, i) => (
-                  <li
-                    key={c}
-                    role="option"
-                    aria-selected={i === optionIndex}
-                    className={styles.command}
-                    onMouseDown={(e) => {
-                      e.preventDefault(); // the prompt keeps the focus
-                      take(c);
-                    }}
-                    onMouseEnter={() => setMenu({ off: false, index: i })}
-                  >
-                    /{c}
-                  </li>
-                ))}
-              </ul>
-            )}
+          <div className={styles.top}>
+            <div className={styles.promptWrap}>
+              <TextArea
+                ref={promptRef}
+                value={prompt}
+                className={styles.prompt}
+                placeholder={sent || ""}
+                minHeight={40}
+                aria-label={t("machines.prompt")}
+                onChange={(e) => {
+                  setPrompt(e.target.value);
+                  setMenu({ off: false, index: 0 });
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    run();
+                  } else if (e.key === "Tab" && !e.shiftKey && !prompt && sent) {
+                    e.preventDefault();
+                    setPrompt(sent);
+                    setMenu({ off: true, index: 0 });
+                  } else if (options.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                    e.preventDefault();
+                    setMenu({
+                      off: false,
+                      index: (optionIndex + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length,
+                    });
+                  } else if (options.length && (e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    take(options[optionIndex]);
+                  }
+                }}
+              />
+              {options.length > 0 && (
+                <ul className={styles.commands} role="listbox">
+                  {options.map((c, i) => (
+                    <li
+                      key={c}
+                      role="option"
+                      aria-selected={i === optionIndex}
+                      className={styles.command}
+                      onMouseDown={(e) => {
+                        e.preventDefault(); // the prompt keeps the focus
+                        take(c);
+                      }}
+                      onMouseEnter={() => setMenu({ off: false, index: i })}
+                    >
+                      /{c}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <button type="button" className={`btn primary lg ${styles.runButton}`} disabled={!canRun} onClick={run} title={t("machines.runHint")}>
+              {t("machines.run")}
+            </button>
           </div>
 
           {error && <div className={styles.error}>{error}</div>}
@@ -328,10 +354,35 @@ export default function MachinesModal({ isOpen, runs, onRun, onOpenRun, onStop, 
             </ul>
           )}
 
-          <div className={styles.actions}>
-            <button type="button" className="btn primary lg" disabled={!canRun} onClick={run} title={t("machines.runHint")}>
-              {t("machines.run")}
-            </button>
+          <div
+            ref={outRef}
+            className={styles.output}
+            tabIndex={-1}
+            aria-label={t("machines.output")}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+            }}
+          >
+            {shown.length === 0 && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
+            {shown.map((s) => {
+              const state = commandState(s);
+              const text = plain(commands?.[s.id]?.text);
+              return (
+                <div key={s.key} className={styles.entry}>
+                  <div className={styles.entryHead}>
+                    <span className={styles.entryWhen}>{formatDateTime(s.at)}</span>
+                    <span className={styles.entryCommand}>
+                      {s.machine} $ {s.command}
+                    </span>
+                    <span className={styles.entryState} data-bad={!!state.bad} data-going={!s.error && !commands?.[s.id]?.done}>
+                      {state.text}
+                    </span>
+                  </div>
+                  {text && <pre className={styles.entryText}>{text}</pre>}
+                </div>
+              );
+            })}
           </div>
         </div>
       </Modal>

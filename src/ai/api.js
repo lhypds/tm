@@ -41,8 +41,9 @@ export const forgetMachine = (machine) => request(`/api/ai/machines/${encodeURIC
 export const startMachineRun = (machine, prompt) => request("/api/ai/machine/run", json("POST", { machine, prompt, ...here() }));
 
 // Run a tm command on `machine` ("/restart": `tm restart` there), started by its runner in a process
-// of its own; resolves to { ok, command } once started (400 when it is not a command that can be run
-// this way, 409 when the machine's runner is not connected).
+// of its own; resolves to { ok, command, id } once started (400 when it is not a command that can be run
+// this way, 409 when the machine's runner is not connected). What it prints comes over the event
+// stream, under that id (see useRuns `commands`).
 export const runMachineCommand = (machine, command) => request("/api/ai/machine/command", json("POST", { machine, command }));
 
 // Answer the run's pending question `pending`: { decision: "allow" | "deny" } for a permission,
