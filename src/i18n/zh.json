@@ -219,6 +219,10 @@
       "keys": "⌘c / ctrl+c",
       "desc": "复制选中任务的 id，供 tm run 使用（repository:id 或 work:id）"
     },
+    "url": {
+      "keys": "u",
+      "desc": "打开所选任务内容里的第一个 URL（在树上：该行描述里的第一个 URL）"
+    },
     "text": {
       "keys": "⌘x / ⌘a",
       "desc": "编辑文本时：剪切光标所在整行（未选中文字时）/ 全选文本"

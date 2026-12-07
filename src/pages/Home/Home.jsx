@@ -44,6 +44,7 @@ import * as api from "@utils/api";
 import { ALL_MONTHS, inPeriod, taskMonths, monthLabel, previewKind, flattenTasks, filterTasks, formatDateTime } from "@utils/task";
 import { groupWorksByOrigin, runName, runId, ambiguousRunNames } from "@utils/works";
 import { copyText } from "@utils/clipboard";
+import { findUrls } from "@utils/links";
 import { useTaskFiles } from "@components/Attachments";
 import { RunModal, MachinesModal, RunOnModal, useRuns } from "@ai";
 import { getMachines, analyzeLink, analyzeFile } from "@ai/api";
@@ -1910,6 +1911,17 @@ export default function Home({ all = false }) {
     }
     if (name === "m") {
       setMachinesOpen(true);
+      return true;
+    }
+    // u opens the first url of the text the keyboard is on, in a new tab: on the tree the row's
+    // description (an origin's, a work's or a repository's), else the selected task's text, in the
+    // list and in the panel alike (the scheduler has its own u: undo)
+    if (name === "u") {
+      if (pane === "detail" && scheduler) return false;
+      const { group: g, item: w, repository: p } = (pane === "tree" && spaces.find((s) => s.to === spaceTo)) || {};
+      const text = pane === "tree" ? (p || w || g)?.description : selected?.details;
+      const url = findUrls(text || "")[0]?.url;
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
       return true;
     }
     // g shows the selected task's prompt in the panel with the keyboard on it (not edited: enter
