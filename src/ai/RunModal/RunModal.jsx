@@ -87,8 +87,14 @@ export default function RunModal({ task, run, runs, saved, folder, file, onPrevi
   // A file given with the run, or with a message (`item.folder`: the turn's folder in the record's),
   // opened from its name: where it is in the task folder. Only once the run's record folder is here
   // (a record's is; a run's once it has written it, which is from the start when files were given).
-  const recordFolder = wanted || shown?.folder || "";
+  // The folder: the record picked, the one the run says, else the one of the task's records that is
+  // this run's (a run over before the server told its folder).
+  const recordFolder = wanted || shown?.folder || (saved || []).find((s) => s.id === shown?.id)?.folder || "";
   const openFile = task && recordFolder ? (item, name) => onPreview({ name, rel: [task.rel, recordFolder, item.folder, name].filter(Boolean).join("/") }) : undefined;
+  // The names of the files given with the run: as the run says, else as its record lists them (the
+  // files in its folder besides the task's own, for a record from before the run said).
+  const OWN = ["task.txt", "prompt.txt"];
+  const given = shown?.given || (Array.isArray(record?.files) ? record.files.filter((n) => !OWN.includes(n)) : []);
   const where = shown?.machine && !queued ? ` · ${shown.machine}` : "";
   const when = record ? ` · ${formatDateTime(record.startedAt)}` : "";
   // The head's row: the folder the run works in.
@@ -138,7 +144,7 @@ export default function RunModal({ task, run, runs, saved, folder, file, onPrevi
                 </span>
               </div>
             )}
-            <Transcript ref={listRef} run={shown} loading={!!wanted && !record} onAnswer={(body) => onAnswer(live, body)} onFile={openFile} />
+            <Transcript ref={listRef} run={shown} given={given} loading={!!wanted && !record} onAnswer={(body) => onAnswer(live, body)} onFile={openFile} />
             {continued && (
               <div className={styles.foot}>
                 <Continue
@@ -182,9 +188,9 @@ export function RunItems({ run, loading = false, onAnswer, onFile }) {
 // times a second, a scroll position within a few pixels of the end would be snapped back before the
 // next wheel tick), and scrolling to the end again follows it again (the ref is its scrolling
 // element). It begins with the run itself, under the task's title, whose line opens on the command
-// line it was started with (the run's `command`), with the files given with the run (`given`) named
-// under it. `loading`: a record is being read, nothing to say yet. onFile: see RunItems.
-const Transcript = forwardRef(function Transcript({ run, loading, onAnswer, onFile }, ref) {
+// line it was started with (the run's `command`), with the files given with the run (`given`, their
+// names) under it. `loading`: a record is being read, nothing to say yet. onFile: see RunItems.
+const Transcript = forwardRef(function Transcript({ run, given = [], loading, onAnswer, onFile }, ref) {
   const listRef = useRef(null);
   const follow = useRef(true);
   const items = run?.items;
@@ -211,7 +217,7 @@ const Transcript = forwardRef(function Transcript({ run, loading, onAnswer, onFi
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 2; // at the end again: followed again
       }}
     >
-      {run && (run.command || run.input) && <UserItem item={{ text: run.task?.title || String(run.input || "").split(/\r?\n/)[0], command: run.command || "", files: run.given || [] }} onFile={onFile} />}
+      {run && (run.command || run.input) && <UserItem item={{ text: run.task?.title || String(run.input || "").split(/\r?\n/)[0], command: run.command || "", files: given }} onFile={onFile} />}
       <RunItems run={run} loading={loading} onAnswer={onAnswer} onFile={onFile} />
     </ScrollArea>
   );
