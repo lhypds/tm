@@ -80,8 +80,8 @@
   border: var(--line) solid var(--border);
 }
 
-/* The head, as the Machine runs dialog's right side has: the folder the run works in, in bold, and
-   under it the command line Claude Code was started with, each on one line, cut at the right. */
+/* The head, as the Machine runs dialog's right side has: the folder the run works in, in bold, on
+   one line, cut at the right. */
 .head {
   flex: none;
   display: flex;
@@ -98,22 +98,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
-}
-
-/* The command line: as a command, to be copied; a click shows it whole, on as many lines as it takes. */
-.command {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  user-select: text;
-  cursor: pointer;
-}
-
-.command[data-full="true"] {
-  overflow: visible;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* The transcript, scrolling under the head with the app's scrollbar at its right (ScrollArea):
@@ -193,7 +177,7 @@
 .foot {
   flex: none;
   padding: 8px;
-  border-top: var(--line) solid var(--soft-line);
+  border-top: var(--line) solid var(--border);
 }
 
 /* What Claude is at, under the transcript (see Working): the glyph turns in a box of its own, so the

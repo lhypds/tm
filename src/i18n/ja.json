@@ -480,6 +480,8 @@
     "hideOutput": "出力を隠す",
     "showInput": "Claude に渡した内容を表示",
     "hideInput": "Claude に渡した内容を隠す",
+    "showCommand": "Claude Code を起動したコマンドを表示",
+    "hideCommand": "コマンドを隠す",
     "queuedMessage": "このターンの終了後に送信",
     "noOutput": "（出力なし）",
     "turns_one": "{{count}} ターン",

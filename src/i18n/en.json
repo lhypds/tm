@@ -480,6 +480,8 @@
     "hideOutput": "Hide the output",
     "showInput": "Show what Claude was given",
     "hideInput": "Hide what Claude was given",
+    "showCommand": "Show the command Claude Code was started with",
+    "hideCommand": "Hide the command",
     "queuedMessage": "waits for this turn to end",
     "noOutput": "(no output)",
     "turns_one": "{{count}} turn",

@@ -480,6 +480,8 @@
     "hideOutput": "隐藏输出",
     "showInput": "显示交给 Claude 的完整内容",
     "hideInput": "隐藏交给 Claude 的完整内容",
+    "showCommand": "显示启动 Claude Code 的命令",
+    "hideCommand": "隐藏命令",
     "queuedMessage": "等待本轮结束后发送",
     "noOutput": "（无输出）",
     "turns_one": "{{count}} 轮",

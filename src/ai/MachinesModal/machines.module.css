@@ -198,20 +198,6 @@
   white-space: nowrap;
 }
 
-/* The command line Claude Code was started with: as a command, to be copied. */
-.rightStatus[data-command="true"] {
-  font-size: 12px;
-  user-select: text;
-  cursor: pointer;
-}
-
-/* Clicked: whole, on as many lines as it takes. */
-.rightStatus[data-full="true"] {
-  overflow: visible;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* On a narrow screen the two sides are one over the other. */
 @media (max-width: 640px) {
   .panes {
@@ -302,7 +288,7 @@
   word-break: break-word;
 }
 
-/* A run's line: a click shows the prompt it was given under the line, in grey. */
+/* A run's line: a click shows the command line it was started with under the line, in grey. */
 .entryCommand[data-link="true"] {
   cursor: pointer;
 }
@@ -324,7 +310,7 @@
 .foot {
   flex: none;
   padding: 8px 12px 10px;
-  border-top: var(--line) solid var(--soft-line);
+  border-top: var(--line) solid var(--border);
 }
 
 /* How it goes, on one line at the right end; what went wrong may be long, and folds. */

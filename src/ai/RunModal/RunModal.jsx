@@ -23,20 +23,18 @@ import styles from "./run.module.css";
 // and carries, at its left as the preview's buttons, the stop button while the run goes (onStop(run)),
 // greyed out, as the panel's run button, once it is over or for a record (a new run starts from the
 // panel's run button; a record is removed from the list under the prompt). The body is a box: at its
-// top, as the Machine runs dialog's right side has, two rows for the run shown, the folder it works in
-// (its `cwd`) and under it the command line Claude Code was started with (its `command`: the binary's
-// path and its arguments, cut to the row's width until clicked, then whole, on as many lines as it
-// takes); nothing while the run is not yet known (starting, or an old record without them). Under
-// them the transcript,
+// top, as the Machine runs dialog's right side has, a row for the run shown, the folder it works in
+// (its `cwd`; nothing while the run is not yet known: starting, or an old record without it). Under
+// it the transcript,
 // followed as it grows: Claude's text, the tools it calls (a click shows the output), and what it asks,
 // answered right there: a permission, with allow / deny, or a question, with its options and a line
 // for an answer of one's own (onAnswer(run, body), body { decision } or { answers }). The transcript
 // has the app's own scrollbar at its right edge (ScrollArea, always there), as the Machine runs
 // dialog's right side has, and a wheel turned anywhere over the box scrolls it. It begins with the
-// prompt Claude was given, as `❯ <the task's title>`, and has what the run was gone on with the same
-// way; a click on one of those lines shows under it, in grey, the whole text Claude got (the task's
-// text, its files and what to do after; a message, its files and what to do after), a click again
-// hides it. At the bottom of the box, under the transcript and staying there as it scrolls, for a run
+// run itself, as `❯ <the task's title>`: a click on that line shows under it, in grey, the command
+// line Claude Code was started with (the run's `command`: the binary's path and its arguments), a
+// click again hides it. What the run was gone on with is a line of the same kind, which shows the
+// whole message Claude got (with its files and what to do after). At the bottom of the box, under the transcript and staying there as it scrolls, for a run
 // the server has (not for a record whose run is gone), a box to go on with its conversation, as the
 // Machine runs dialog has (see ../Continue; onContinue(run, text, files, after), resolving to whether
 // it was taken; `files` the Files dropped on the box, `after` what its checkboxes say Claude does
@@ -101,13 +99,8 @@ export default function RunModal({ task, run, runs, saved, folder, file, selecte
   }, [promptsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const where = shown?.machine && !queued ? ` · ${shown.machine}` : "";
   const when = record ? ` · ${formatDateTime(record.startedAt)}` : "";
-  // The head's two rows: the folder the run works in, and the command line it was started with.
+  // The head's row: the folder the run works in.
   const cwd = shown?.cwd || "";
-  const command = shown?.command || "";
-  const [fullCommand, setFullCommand] = useState(false); // the command line is shown whole (a click on it)
-  useEffect(() => {
-    setFullCommand(false);
-  }, [shown?.id]);
   const listRef = useRef(null); // the transcript's scrolling element, for a wheel over the head
   // The box to go on with the run is there for a run the server has, going or over with a session.
   const continued = !!live && !!onContinue && (isGoing(live) || !!live.sessionId);
@@ -146,26 +139,11 @@ export default function RunModal({ task, run, runs, saved, folder, file, selecte
       <Modal isOpen={!!task} onClose={onClose} title={task ? t("ai.titleOf", { title: task.title }) : ""} className={styles.modal} titleActions={actions} headerActions={stateTag} tight>
         <div className={styles.body}>
           <div className={styles.box}>
-            {(cwd || command) && (
+            {cwd && (
               <div className={styles.head} onWheel={(e) => scrollWith(listRef.current, e)}>
-                {cwd && (
-                  <span className={styles.cwd} title={cwd}>
-                    {cwd}
-                  </span>
-                )}
-                {command && (
-                  <span
-                    className={`muted ${styles.command}`}
-                    data-full={fullCommand}
-                    title={command}
-                    onClick={() => {
-                      // a click, not the end of a selection (the command can be copied)
-                      if (!String(window.getSelection()).trim()) setFullCommand((v) => !v);
-                    }}
-                  >
-                    {command}
-                  </span>
-                )}
+                <span className={styles.cwd} title={cwd}>
+                  {cwd}
+                </span>
               </div>
             )}
             <Transcript ref={listRef} run={shown} loading={!!wanted && !record} onAnswer={(body) => onAnswer(live, body)} />
@@ -232,9 +210,9 @@ export function RunItems({ run, loading = false, onAnswer }) {
 // scrolled up: a wheel up lets go of the end at once (a small one too: with the content growing many
 // times a second, a scroll position within a few pixels of the end would be snapped back before the
 // next wheel tick), and scrolling to the end again follows it again (the ref is its scrolling
-// element). It begins with the prompt Claude was given (the
-// run's `input`, under the task's title), when the run has it. `loading`: a record is being read,
-// nothing to say yet.
+// element). It begins with the run itself, under the task's title, whose line opens on the command
+// line it was started with (the run's `command`). `loading`: a record is being read, nothing to say
+// yet.
 const Transcript = forwardRef(function Transcript({ run, loading, onAnswer }, ref) {
   const listRef = useRef(null);
   const follow = useRef(true);
@@ -262,7 +240,7 @@ const Transcript = forwardRef(function Transcript({ run, loading, onAnswer }, re
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 2; // at the end again: followed again
       }}
     >
-      {run?.input && <UserItem item={{ text: run.task?.title || run.input.split(/\r?\n/)[0], input: run.input }} />}
+      {run && (run.command || run.input) && <UserItem item={{ text: run.task?.title || String(run.input || "").split(/\r?\n/)[0], command: run.command || "" }} />}
       <RunItems run={run} loading={loading} onAnswer={onAnswer} />
     </ScrollArea>
   );
@@ -325,23 +303,26 @@ function Item({ item, pending, billed, onAnswer }) {
   }
 }
 
-// What was given to Claude: the first prompt (under the task's title) or a message the run was gone
-// on with, as `❯ <text>`, in bold, with the files given with it under it; while the message waits for
-// the turn going to end (`queued`), or was dropped as the run stopped or failed (`cancelled`), the
-// line says so, greyed. A click on the line shows under it, in grey, the whole text Claude got
-// (`input`: with the files' paths and what to do after); a click again hides it.
+// The run itself (under the task's title) or a message the run was gone on with, as `❯ <text>`, in
+// bold, with the files given with it under it; while the message waits for the turn going to end
+// (`queued`), or was dropped as the run stopped or failed (`cancelled`), the line says so, greyed. A
+// click on the line shows under it, in grey, the command line the run was started with (`command`),
+// or the whole text Claude got as the message (`input`: with the files' paths and what to do after);
+// a click again hides it.
 export function UserItem({ item }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const note = item.queued ? t("ai.queuedMessage") : item.cancelled ? t("ai.cancelled") : "";
+  const detail = item.command || item.input || "";
+  const tip = item.command ? (open ? "ai.hideCommand" : "ai.showCommand") : open ? "ai.hideInput" : "ai.showInput";
   return (
     <div className={styles.user} data-waiting={!!item.queued || !!item.cancelled}>
       <button
         type="button"
         className={styles.userHead}
         tabIndex={-1}
-        disabled={!item.input}
-        title={item.input ? t(open ? "ai.hideInput" : "ai.showInput") : undefined}
+        disabled={!detail}
+        title={detail ? t(tip) : undefined}
         onClick={(e) => {
           e.currentTarget.blur();
           setOpen((o) => !o);
@@ -351,7 +332,7 @@ export function UserItem({ item }) {
         {note && <span className={styles.userNote}>{` · ${note}`}</span>}
       </button>
       {(item.files || []).length > 0 && <div className={styles.userFiles}>{item.files.join("  ·  ")}</div>}
-      {open && item.input && <pre className={styles.userInput}>{item.input}</pre>}
+      {open && detail && <pre className={styles.userInput}>{detail}</pre>}
     </div>
   );
 }

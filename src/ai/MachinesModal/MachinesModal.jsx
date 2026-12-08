@@ -70,15 +70,13 @@ function readPicked() {
 // (the server itself, whose own tasks run on it) has a row too, after the others: its name only,
 // with no dot and nothing to tick.
 //
-// On the right the machine picked, in two rows: the folder the run shown works in there (its `cwd`;
-// the machine's name while no run of Claude is shown), and under it the command line Claude Code was
-// started with (the run's `command`: the binary's path and its arguments, cut to the row's width
-// until clicked, then whole, on as many lines as it takes; a machine that takes the / commands only
-// says that instead). Then one thing run on it, never several: the sub item clicked, or, after a
+// On the right the machine picked, its head: the folder the run shown works in there (its `cwd`;
+// the machine's name while no run of Claude is shown), and under it, for a machine that takes the /
+// commands only, that it does. Then one thing run on it, never several: the sub item clicked, or, after a
 // click on the machine's own row and to begin with, the last one run. Its line says when and what, with how it
 // goes at its right end; a run going has a stop button there (onStop(run)); a click on a run's line
-// shows under it, in grey, the whole prompt Claude was given (the run's `input`), a click again hides
-// it. Under a command's line,
+// shows under it, in grey, the command line Claude Code was started with (the run's `command`: the
+// binary's path and its arguments), a click again hides it. Under a command's line,
 // what it prints as it prints it, as the terminal there does. Under a run's line, its transcript as
 // it grows, as the run dialog shows a task's: Claude's text, the tools it calls, and what it asks,
 // answered right there (onAnswer(run, body)). At the bottom of the side, under the transcript and
@@ -121,8 +119,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   // last one, so what is run next shows by itself).
   const [selected, setSelected] = useState(null);
   const [refused, setRefused] = useState([]); // the commands a machine refused: { key, machine, command, at, error }
-  const [fullCommand, setFullCommand] = useState(false); // the command line beside the machine's name is shown whole (a click on it)
-  const [inputOpen, setInputOpen] = useState(false); // the prompt the run shown was given is shown under its line (a click on it)
+  const [commandOpen, setCommandOpen] = useState(false); // the command line the run shown was started with is shown under its line (a click on it)
   const outRef = useRef(null);
   const stick = useRef(true); // the result area is at its end, and follows it
 
@@ -278,7 +275,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   const show = (machine, key) => {
     stick.current = true;
     setSelected({ machine, key });
-    setInputOpen(false);
+    setCommandOpen(false);
   };
   // What a machine's row says at its right end: that it waits for an answer, or that something goes.
   const busyOf = (name) => {
@@ -287,12 +284,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
     if (going.length || Object.values(commands || {}).some((c) => c.machine === name && !c.done)) return { text: t("ai.running") };
     return null;
   };
-  // The head's two rows, for the run shown: the folder it works in (else the machine's name), and the
-  // command line Claude Code was started with (a machine whose tm is older tells none; else that the
-  // machine takes the / commands only).
+  // The head's rows, for the run shown: the folder it works in (else the machine's name), and, for a
+  // machine that takes the / commands only, that it does.
   const shownCwd = (shown?.kind === "run" && shown.run.cwd) || "";
-  const shownCommand = (shown?.kind === "run" && shown.run.command) || "";
-  const headNote = shownCommand || (sel && sel.linked && !sel.runner ? t("machines.commandsOnly") : "");
+  const headNote = sel && sel.linked && !sel.runner ? t("machines.commandsOnly") : "";
   // The side follows its end, whatever grew (a transcript grows with every word), until scrolled up:
   // a wheel up lets go of the end at once, however small (a position a few pixels from the end would
   // be snapped back on the next render, before the next wheel tick), scrolling to the end again
@@ -502,16 +497,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                       {shownCwd || sel.name}
                     </span>
                     {headNote && (
-                      <span
-                        className={`muted ${styles.rightStatus}`}
-                        data-command={!!shownCommand}
-                        data-full={!!shownCommand && fullCommand}
-                        title={headNote}
-                        onClick={() => {
-                          // a click, not the end of a selection (the command can be copied)
-                          if (shownCommand && !String(window.getSelection()).trim()) setFullCommand((v) => !v);
-                        }}
-                      >
+                      <span className={`muted ${styles.rightStatus}`} title={headNote}>
                         {headNote}
                       </span>
                     )}
@@ -537,16 +523,16 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                     <div key={shown.key} className={styles.entry}>
                       <div className={styles.entryHead}>
                         <span className={styles.entryWhen}>{formatDateTime(shown.at)}</span>
-                        {shown.kind === "run" && shown.run.input ? (
+                        {shown.kind === "run" && shown.run.command ? (
                           <button
                             type="button"
                             className={styles.entryCommand}
                             data-link="true"
                             tabIndex={-1}
-                            title={t(inputOpen ? "ai.hideInput" : "ai.showInput")}
+                            title={t(commandOpen ? "ai.hideCommand" : "ai.showCommand")}
                             onClick={(e) => {
                               e.currentTarget.blur();
-                              setInputOpen((v) => !v);
+                              setCommandOpen((v) => !v);
                             }}
                           >
                             {about(shown).label}
@@ -570,7 +556,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                           </button>
                         )}
                       </div>
-                      {shown.kind === "run" && inputOpen && shown.run.input && <pre className={styles.entryInput}>{shown.run.input}</pre>}
+                      {shown.kind === "run" && commandOpen && shown.run.command && <pre className={styles.entryInput}>{shown.run.command}</pre>}
                       {shown.kind === "run" && (
                         <div className={styles.runBody}>
                           <RunItems run={shown.run} onAnswer={(body) => onAnswer(shown.run, body)} />
