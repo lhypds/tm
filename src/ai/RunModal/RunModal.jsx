@@ -18,7 +18,12 @@ import styles from "./run.module.css";
 // (`run.machine`: a task pushed from there runs there, and is queued until that machine starts it),
 // and carries, at its left as the preview's buttons, the stop button while the run goes (onStop(run)),
 // greyed out, as the panel's run button, once it is over or for a record (a new run starts from the
-// panel's run button; a record is removed from the list under the prompt). The body is the transcript,
+// panel's run button; a record is removed from the list under the prompt). The body is a box: at its
+// top, as the Machine runs dialog's right side has, two rows for the run shown, the folder it works in
+// (its `cwd`) and under it the command line Claude Code was started with (its `command`: the binary's
+// path and its arguments, cut to the row's width until clicked, then whole, on as many lines as it
+// takes); nothing while the run is not yet known (starting, or an old record without them). Under
+// them the transcript,
 // followed as it grows: Claude's text, the tools it calls (a click shows the output), and what it asks,
 // answered right there: a permission, with allow / deny, or a question, with its options and a line
 // for an answer of one's own (onAnswer(run, body), body { decision } or { answers }). Closing the
@@ -78,6 +83,13 @@ export default function RunModal({ task, run, saved, folder, file, selectedPromp
   }, [promptsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const where = shown?.machine && !queued ? ` · ${shown.machine}` : "";
   const when = record ? ` · ${formatDateTime(record.startedAt)}` : "";
+  // The head's two rows: the folder the run works in, and the command line it was started with.
+  const cwd = shown?.cwd || "";
+  const command = shown?.command || "";
+  const [fullCommand, setFullCommand] = useState(false); // the command line is shown whole (a click on it)
+  useEffect(() => {
+    setFullCommand(false);
+  }, [shown?.id]);
 
   const button = (label, icon, onClick, disabled = false) => (
     <button
@@ -112,7 +124,31 @@ export default function RunModal({ task, run, saved, folder, file, selectedPromp
     <>
       <Modal isOpen={!!task} onClose={onClose} title={task ? t("ai.titleOf", { title: task.title }) : ""} className={styles.modal} titleActions={actions} headerActions={stateTag} tight>
         <div className={styles.body}>
-          <Transcript run={shown} loading={!!wanted && !record} onAnswer={(body) => onAnswer(run, body)} />
+          <div className={styles.box}>
+            {(cwd || command) && (
+              <div className={styles.head}>
+                {cwd && (
+                  <span className={styles.cwd} title={cwd}>
+                    {cwd}
+                  </span>
+                )}
+                {command && (
+                  <span
+                    className={`muted ${styles.command}`}
+                    data-full={fullCommand}
+                    title={command}
+                    onClick={() => {
+                      // a click, not the end of a selection (the command can be copied)
+                      if (!String(window.getSelection()).trim()) setFullCommand((v) => !v);
+                    }}
+                  >
+                    {command}
+                  </span>
+                )}
+              </div>
+            )}
+            <Transcript run={shown} loading={!!wanted && !record} onAnswer={(body) => onAnswer(run, body)} />
+          </div>
           {prompts.length > 0 && (
             <div className={styles.prompts}>
               <div className="muted">{t("ai.prompts")}</div>
