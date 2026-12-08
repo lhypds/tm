@@ -20,10 +20,11 @@
 //                                    those with a tasks folder by their descriptions, work / repository
 //                                    the one open in the web UI (see ai/analyze.js; the search box's
 //                                    enter on a pasted URL or file)
-//   POST   /api/ai/title             { prompt, text? }: Claude Code names the task the prompt is for, here: { text },
-//                                    a short title on the first line and a short description under it (see
-//                                    ai/title.js; the new task dialog's brain beside the prompt, and its Create
-//                                    with the task text left empty). `text` is what was typed so far
+//   POST   /api/ai/title             { prompt, text? }: the task the prompt is for is named, here: { text }, a short
+//                                    title on the first line and a short description under it, by OpenAI with
+//                                    OPENAI_API_KEY set, else by Claude Code (see ai/title.js; the new task
+//                                    dialog's brain beside the prompt, and its Create with the task text left
+//                                    empty). `text` is what was typed so far
 //   GET    /api/ai/machines         the machines Claude Code can be run on from here: { machines }
 //   DELETE /api/ai/machines/<name>   forget a machine: { ok }
 //   POST   /api/ai/machine/run       { machine, prompt, files? }: start Claude Code on that machine with the prompt as
@@ -274,7 +275,7 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     }
   });
 
-  // A new task named by Claude Code, from its prompt, on this machine; nothing is written.
+  // A new task named from its prompt, on this machine (OpenAI, else Claude Code); nothing is written.
   app.post('/api/ai/title', async (req, res) => {
     const body = req.body || {};
     if (typeof body.prompt !== 'string' || !body.prompt.trim()) throw httpError(400, 'Missing prompt.');

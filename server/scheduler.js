@@ -123,6 +123,40 @@ function schedulerStore(dataDir) {
   return { dir, read, write, remove, has, before, list };
 }
 
+// Today as the files are named, where this runs (the pages are kept in local days).
+function localDate(now = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
+
+// A task moved (server/index.js POST /api/task/move): its lines on the pages of today and the days
+// after follow it, so they still find it. `from` and `to` are where it was and is, each { work,
+// repository, ids }; a line of one of its subtasks (its ids begin with the task's) follows too, its
+// own ids kept under the task's new ones. The days before today are left as they were: a record of
+// where the task was then. Answers the days rewritten.
+function relocateScheduled(dataDir, from, to, since = localDate()) {
+  const store = schedulerStore(dataDir);
+  const same = (a, b) => a.work === b.work && a.repository === b.repository;
+  const under = (ids) => ids.length >= from.ids.length && from.ids.every((id, i) => ids[i] === id);
+  const moved = (t) => (same(t, from) && under(t.ids) ? { ...t, work: to.work, repository: to.repository, ids: [...to.ids, ...t.ids.slice(from.ids.length)] } : null);
+  const days = [];
+  for (const date of Object.keys(store.list()).filter(d => d >= since)) {
+    const day = store.read(date);
+    let changed = false;
+    const text = day.text.split('\n').map(line => {
+      const t = taskOf(line);
+      const now = t && moved(t);
+      if (!now) return line;
+      changed = true;
+      return taskLine(now);
+    }).join('\n');
+    if (!changed) continue;
+    store.write({ ...day, text });
+    days.push(date);
+  }
+  return days;
+}
+
 // `find({ work, repository, ids })` answers the task as it is now ({ rel, title, details, status }) or null
 // when it is not here: gone, or a task of another machine (the days are synced, the tasks of a work
 // or repository only to the machines that have it). `here({ work, repository })` says whether this
@@ -188,4 +222,4 @@ function createSchedulerApp({ dataDir, find, here = () => true }) {
   return app;
 }
 
-module.exports = { createSchedulerApp, schedulerStore, isDate };
+module.exports = { createSchedulerApp, schedulerStore, relocateScheduled, isDate, localDate };

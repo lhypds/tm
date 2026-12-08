@@ -15,6 +15,7 @@ const {
   TASK_FILE,
   PROMPT_FILE,
   STATUS_DIRS,
+  folderId,
   SYNC_MAX_FOLDER_BYTES,
   SYNC_MAX_FOLDER_FILES,
   isSyncSkipped,
@@ -40,7 +41,7 @@ const { resolveConfig, shortPath, POLL_STATE_PATH } = require('./config');
 const { createAuthApp } = require('./auth');
 const { createSyncApp, isMirrored, spaceKey } = require('./sync');
 const { createAiApp, createAiRunnerApp, isRunnerConnected, isMachineLinked, openOnMachine, codeOnMachine, newEventOnMachine } = require('./ai');
-const { createSchedulerApp } = require('./scheduler');
+const { createSchedulerApp, relocateScheduled } = require('./scheduler');
 const { createCalendarApp } = require('./calendar');
 const { listRecords, lastPrompt } = require('../ai/record');
 const { trimLogs } = require('../utils/logfile');
@@ -980,6 +981,18 @@ app.post('/api/task/status', (req, res) => {
 // Move a task into `into`: another task's folder (it becomes a subtask of that task) or a folder
 // of tasks ("" the space's root), keeping its status (see moveTask). With `to` ({ work, repository })
 // `into` is in that space instead, and the task leaves its own; the answer's rel is then in `to`.
+// A task's ids from its space's root down, its own after those of the tasks it is under: how the
+// scheduler's pages keep it (see server/scheduler.js).
+function idsOf(root, taskDir) {
+  const ids = [];
+  for (let cur = taskDir; cur !== root; cur = isTaskFolder(cur) ? listDirOf(cur) : path.dirname(cur)) {
+    if (isTaskFolder(cur)) ids.unshift(folderId(path.basename(cur)));
+  }
+  return ids;
+}
+
+// Move a task into another folder of tasks, of its space or of another (`to`). Its lines on the
+// scheduler's pages, today's and the days after, follow it (relocateScheduled).
 app.post('/api/task/move', (req, res) => {
   const body = req.body || {};
   const { root } = spaceFrom(body);
@@ -988,12 +1001,21 @@ app.post('/api/task/move', (req, res) => {
   const intoDir = resolveDir(toRoot, String(body.into || ''));
   if (STATUS_DIRS.includes(path.basename(intoDir))) throw new HttpError(400, 'Not a folder of tasks.');
   const task = taskFromDir(taskDir);
+  const from = { work: String(body.work || ''), repository: String(body.repository || ''), ids: idsOf(root, taskDir) };
   try {
     moveTask(task, intoDir);
   } catch (e) {
     throw new HttpError(400, e.message);
   }
-  res.json({ task: serializeTask(toRoot, taskFromDir(path.dirname(task.path))) });
+  const movedDir = path.dirname(task.path);
+  const toSpace = body.to || body;
+  const to = { work: String(toSpace.work || ''), repository: String(toSpace.repository || ''), ids: idsOf(toRoot, movedDir) };
+  try {
+    relocateScheduled(config.dataDir, from, to);
+  } catch (e) {
+    console.error(`scheduler: cannot relocate the task's lines: ${e.message}`);
+  }
+  res.json({ task: serializeTask(toRoot, taskFromDir(movedDir)) });
 });
 
 // The task file as text, for the web editor (the terminal opens the same file in $EDITOR).
