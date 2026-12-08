@@ -199,7 +199,7 @@ export function RunItems({ run, loading = false, onAnswer }) {
   return (
     <>
       {(run?.items || []).map((item, i) => (
-        <Item key={i} item={item} pending={run.pending?.i === i} billed={run.billed} onAnswer={onAnswer} />
+        <Item key={i} item={item} pending={run.pending?.i === i} billed={run.billed} command={run.command || ""} onAnswer={onAnswer} />
       ))}
       {!loading && (!run || ((run.status === "running" || run.status === "queued") && !run.pending)) && <Working run={run} />}
     </>
@@ -282,12 +282,12 @@ function Working({ run }) {
   );
 }
 
-function Item({ item, pending, billed, onAnswer }) {
+function Item({ item, pending, billed, command, onAnswer }) {
   switch (item.type) {
     case "text":
       return <div className={styles.text}>{item.text}</div>;
     case "user": // what the run was gone on with, typed under its transcript, and the files given with it
-      return <UserItem item={item} />;
+      return <UserItem item={item} command={command} />;
     case "tool":
       return <ToolItem item={item} />;
     case "permission":
@@ -306,16 +306,18 @@ function Item({ item, pending, billed, onAnswer }) {
 // The run itself (under the task's title) or a message the run was gone on with, as `❯ <text>`, in
 // bold, with the files given with it under it; while the message waits for the turn going to end
 // (`queued`), or was dropped as the run stopped or failed (`cancelled`), the line says so, greyed. A
-// click on the line shows under it, in grey, the command line Claude Code was started with for it
-// (`command`: the run's own, or the turn's, the session resumed; until the turn's claude is started,
-// the whole text Claude gets as the message, `input`, with the files' paths and what to do after); a
-// click again hides it.
-export function UserItem({ item }) {
+// click on the line shows under it, in grey, the command line Claude Code was started with for it:
+// the item's own (`item.command`: the run's for its first line, a turn's for a message, the session
+// resumed), else the run's (`command`: a message from before the turns kept theirs, or one whose
+// turn has not started yet), else the whole text Claude gets as the message (`input`); a click again
+// hides it.
+export function UserItem({ item, command = "" }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const note = item.queued ? t("ai.queuedMessage") : item.cancelled ? t("ai.cancelled") : "";
-  const detail = item.command || item.input || "";
-  const tip = item.command ? (open ? "ai.hideCommand" : "ai.showCommand") : open ? "ai.hideInput" : "ai.showInput";
+  const line = item.command || command;
+  const detail = line || item.input || "";
+  const tip = line ? (open ? "ai.hideCommand" : "ai.showCommand") : open ? "ai.hideInput" : "ai.showInput";
   return (
     <div className={styles.user} data-waiting={!!item.queued || !!item.cancelled}>
       <button
