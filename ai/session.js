@@ -405,9 +405,16 @@ function end(run, status, error = null) {
 // stderr goes to the log, its end kept to say why a run failed.
 function spawnClaude(run) {
   return ({ command, args, cwd, env, signal }) => {
-    run.command = [command, ...args].map(q).join(' ');
-    emit('run', publicRun(run));
-    log(run, `command: ${run.command}`);
+    const line = [command, ...args].map(q).join(' ');
+    // the run's own command line is the first; a turn's (the session resumed) is kept on the item of
+    // the message it was started with, so each ❯ line of the transcript opens on its own command
+    if (run.turn && Number.isInteger(run.turn.item)) {
+      setItem(run, run.turn.item, { command: line });
+    } else {
+      run.command = line;
+      emit('run', publicRun(run));
+    }
+    log(run, `command: ${line}`);
     const child = spawn(command, args, { cwd, env, signal, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (data) => {
@@ -478,15 +485,16 @@ function continueRun(id, prompt, files = [], after = null) {
     log(run, `queued: next turn (${turn.dir}${turn.files.length ? `: ${turn.files.join(', ')}` : ''})`);
     return run;
   }
-  addItem(run, item);
-  startTurn(run, turn, text, after);
+  startTurn(run, turn, text, after, addItem(run, item));
   return run;
 }
 
 // The next turn of a run: Claude Code started again on its session with `text`, the message as
 // Claude gets it, `turn` its folder (see record.beginTurn), `after` what the run is told to do with its
-// changes from here on. The run is running again, as when it began.
-function startTurn(run, turn, text, after) {
+// changes from here on, `item` the index of the message's item in the transcript (the command line
+// the turn's claude is started with is kept on it, see spawnClaude). The run is running again, as
+// when it began.
+function startTurn(run, turn, text, after, item) {
   run.after = after;
   run.status = 'running';
   run.endedAt = null;
@@ -494,7 +502,7 @@ function startTurn(run, turn, text, after) {
   run.abort = new AbortController();
   run.text = null;
   run.stderr = '';
-  run.turn = { dir: turn.dir, from: run.items.length, startedAt: Date.now(), input: text };
+  run.turn = { dir: turn.dir, from: run.items.length, startedAt: Date.now(), input: text, item };
   emit('run', publicRun(run));
   log(run, `continue: session ${run.sessionId} (${turn.dir}${turn.files.length ? `: ${turn.files.join(', ')}` : ''})`);
   // Once the claude of the turn before is gone (it ends a moment after its result, and would end
@@ -515,7 +523,7 @@ function nextTurn(run, status) {
     const [{ i, turn, text, after }, ...rest] = queue;
     run.queue = rest;
     setItem(run, i, { queued: false });
-    startTurn(run, turn, text, after);
+    startTurn(run, turn, text, after, i);
     return;
   }
   for (const { i } of queue) setItem(run, i, { queued: false, cancelled: true });

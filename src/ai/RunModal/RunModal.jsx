@@ -33,8 +33,8 @@ import styles from "./run.module.css";
 // dialog's right side has, and a wheel turned anywhere over the box scrolls it. It begins with the
 // run itself, as `❯ <the task's title>`: a click on that line shows under it, in grey, the command
 // line Claude Code was started with (the run's `command`: the binary's path and its arguments), a
-// click again hides it. What the run was gone on with is a line of the same kind, which shows the
-// whole message Claude got (with its files and what to do after). At the bottom of the box, under the transcript and staying there as it scrolls, for a run
+// click again hides it. What the run was gone on with is a line of the same kind, which opens on the
+// command line of its own turn (the session resumed). At the bottom of the box, under the transcript and staying there as it scrolls, for a run
 // the server has (not for a record whose run is gone), a box to go on with its conversation, as the
 // Machine runs dialog has (see ../Continue; onContinue(run, text, files, after), resolving to whether
 // it was taken; `files` the Files dropped on the box, `after` what its checkboxes say Claude does
@@ -306,9 +306,10 @@ function Item({ item, pending, billed, onAnswer }) {
 // The run itself (under the task's title) or a message the run was gone on with, as `❯ <text>`, in
 // bold, with the files given with it under it; while the message waits for the turn going to end
 // (`queued`), or was dropped as the run stopped or failed (`cancelled`), the line says so, greyed. A
-// click on the line shows under it, in grey, the command line the run was started with (`command`),
-// or the whole text Claude got as the message (`input`: with the files' paths and what to do after);
-// a click again hides it.
+// click on the line shows under it, in grey, the command line Claude Code was started with for it
+// (`command`: the run's own, or the turn's, the session resumed; until the turn's claude is started,
+// the whole text Claude gets as the message, `input`, with the files' paths and what to do after); a
+// click again hides it.
 export function UserItem({ item }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
