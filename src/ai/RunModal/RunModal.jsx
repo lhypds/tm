@@ -229,7 +229,10 @@ export function RunItems({ run, loading = false, onAnswer }) {
 }
 
 // The transcript, with the app's scrollbar at its right, scrolled to its end as it grows until it is
-// scrolled up (the ref is its scrolling element). It begins with the prompt Claude was given (the
+// scrolled up: a wheel up lets go of the end at once (a small one too: with the content growing many
+// times a second, a scroll position within a few pixels of the end would be snapped back before the
+// next wheel tick), and scrolling to the end again follows it again (the ref is its scrolling
+// element). It begins with the prompt Claude was given (the
 // run's `input`, under the task's title), when the run has it. `loading`: a record is being read,
 // nothing to say yet.
 const Transcript = forwardRef(function Transcript({ run, loading, onAnswer }, ref) {
@@ -251,9 +254,12 @@ const Transcript = forwardRef(function Transcript({ run, loading, onAnswer }, re
       always
       className={styles.list}
       contentClassName={styles.listBody}
+      onWheel={(e) => {
+        if (e.deltaY < 0) follow.current = false; // the reader goes up: the end is let go of at once, however little
+      }}
       onScroll={(e) => {
         const el = e.currentTarget;
-        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 2; // at the end again: followed again
       }}
     >
       {run?.input && <UserItem item={{ text: run.task?.title || run.input.split(/\r?\n/)[0], input: run.input }} />}

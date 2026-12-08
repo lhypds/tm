@@ -151,9 +151,8 @@
     "executeTip": "タスクを作成せずに、このプロンプトで Claude Code を実行",
     "executeNoFiles": "ファイルはタスクの実行に添えられます：タスクを作成してください",
     "saving": "保存中...",
-    "generate": "プロンプトからタスク名を生成（Claude がここに短いタイトルを書きます）",
+    "generate": "プロンプトからタスク名を生成",
     "generating": "タスク名を生成中...",
-    "generatedHint": "空のままなら、タスク名はプロンプトから生成されます",
     "newSubtask": "「{{name}}」のサブタスクを追加"
   },
   "config": {

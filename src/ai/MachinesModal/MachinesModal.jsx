@@ -293,7 +293,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   const shownCwd = (shown?.kind === "run" && shown.run.cwd) || "";
   const shownCommand = (shown?.kind === "run" && shown.run.command) || "";
   const headNote = shownCommand || (sel && sel.linked && !sel.runner ? t("machines.commandsOnly") : "");
-  // The side follows its end, whatever grew (a transcript grows with every word), until scrolled up.
+  // The side follows its end, whatever grew (a transcript grows with every word), until scrolled up:
+  // a wheel up lets go of the end at once, however small (a position a few pixels from the end would
+  // be snapped back on the next render, before the next wheel tick), scrolling to the end again
+  // follows it again.
   useEffect(() => {
     const el = outRef.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
@@ -521,9 +524,12 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                   contentClassName={styles.outputBody}
                   tabIndex={-1}
                   aria-label={t("machines.output")}
+                  onWheel={(e) => {
+                    if (e.deltaY < 0) stick.current = false; // the reader goes up: the end is let go of at once, however little
+                  }}
                   onScroll={(e) => {
                     const el = e.currentTarget;
-                    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+                    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 2; // at the end again: followed again
                   }}
                 >
                   {sel && !shown && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}

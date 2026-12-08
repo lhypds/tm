@@ -17,7 +17,9 @@ import styles from "./scrollarea.module.css";
 //
 // Anything else, and the ref, goes to the element that scrolls (its onScroll is called too). A wheel
 // turned anywhere over the area scrolls it, over the bar and over a text box in it too (see
-// scrollWith, which a head beside the area can use the same way).
+// scrollWith, which a head beside the area can use the same way); onWheel, given, is called for the
+// whole area, the bar included (whoever follows the end of the content lets go of it on a wheel up:
+// a scroll event alone cannot tell the reader's wheel from the content growing).
 
 // The current position is never drawn shorter than this, however much there is to scroll, so it can
 // still be seen and caught.
@@ -45,7 +47,7 @@ export function scrollWith(view, e) {
   view.scrollTop += dy;
 }
 
-export default forwardRef(function ScrollArea({ as: Tag = "div", always = false, invert = false, className, contentClassName, children, onScroll, ...rest }, forwardedRef) {
+export default forwardRef(function ScrollArea({ as: Tag = "div", always = false, invert = false, className, contentClassName, children, onScroll, onWheel, ...rest }, forwardedRef) {
   const rootRef = useRef(null);
   const viewRef = useRef(null);
   const barRef = useRef(null);
@@ -121,7 +123,15 @@ export default forwardRef(function ScrollArea({ as: Tag = "div", always = false,
   const classes = [styles.area, always && styles.always, invert && styles.invert, className].filter(Boolean).join(" ");
 
   return (
-    <div ref={rootRef} className={classes} data-overflows="false" onWheel={(e) => scrollWith(viewRef.current, e)}>
+    <div
+      ref={rootRef}
+      className={classes}
+      data-overflows="false"
+      onWheel={(e) => {
+        scrollWith(viewRef.current, e);
+        onWheel?.(e);
+      }}
+    >
       <Tag
         ref={setViewRef}
         className={[styles.view, contentClassName].filter(Boolean).join(" ")}

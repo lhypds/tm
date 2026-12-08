@@ -151,9 +151,8 @@
     "executeTip": "Run Claude Code with this prompt, without creating a task",
     "executeNoFiles": "Files go with a task's run: create the task to give them",
     "saving": "Saving...",
-    "generate": "Name the task from the prompt (Claude writes a short title here)",
+    "generate": "Name the task from the prompt",
     "generating": "Naming the task...",
-    "generatedHint": "Left empty, the task is named from the prompt",
     "newSubtask": "New subtask of “{{name}}”"
   },
   "config": {

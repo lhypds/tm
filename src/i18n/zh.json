@@ -151,9 +151,8 @@
     "executeTip": "用这个 prompt 运行 Claude Code，不创建任务",
     "executeNoFiles": "文件要随任务的运行一起交给 Claude：请先创建任务",
     "saving": "保存中...",
-    "generate": "根据 prompt 生成任务名（Claude 在这里写一个简短的标题）",
+    "generate": "根据 prompt 生成任务名",
     "generating": "正在生成任务名...",
-    "generatedHint": "留空时，任务名将根据 prompt 自动生成",
     "newSubtask": "为“{{name}}”添加子任务"
   },
   "config": {

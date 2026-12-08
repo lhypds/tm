@@ -505,7 +505,7 @@ export default function TaskEditorModal({
           ref={textRef}
           className={styles.text}
           value={text}
-          placeholder={task ? t("common.untitled") : generating ? t("editor.generating") : canName ? t("editor.generatedHint") : undefined}
+          placeholder={task ? t("common.untitled") : generating ? t("editor.generating") : undefined}
           readOnly={generating}
           data-selected={chosen === "task"}
           data-over={over === "task"}
@@ -542,7 +542,6 @@ export default function TaskEditorModal({
                   tabIndex={-1}
                   disabled={busy || !execute}
                   aria-busy={generating}
-                  title={generating ? t("editor.generating") : t("editor.generate")}
                   aria-label={t("editor.generate")}
                   onMouseEnter={() => setAim(true)}
                   onMouseLeave={() => setAim(false)}
@@ -609,7 +608,7 @@ export default function TaskEditorModal({
               {t("editor.execute")}
             </button>
           )}
-          <button type="submit" className="btn lg primary" disabled={busy || blocked} title={!text.trim() && canName ? t("editor.generatedHint") : saveLabel}>
+          <button type="submit" className="btn lg primary" disabled={busy || blocked} title={saveLabel}>
             {saving ? t("editor.saving") : generating ? t("editor.generating") : saveLabel}
           </button>
         </div>
