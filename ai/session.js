@@ -94,8 +94,8 @@ function configure({ logFile: file, machine: name, runsDir = null }) {
 
 // What is kept of a run on disk: what tells it, and its transcript.
 function stored(run) {
-  const { id, key, task, cwd, taskDir, command, after, files, input, status, startedAt, endedAt, error, items, model, sessionId, cost, billed, folder } = run;
-  return { id, key, task, cwd, taskDir, command, after, files, input, status, startedAt, endedAt, error, items, model, sessionId, cost, billed, folder };
+  const { id, key, task, cwd, taskDir, command, after, files, given, input, status, startedAt, endedAt, error, items, model, sessionId, cost, billed, folder } = run;
+  return { id, key, task, cwd, taskDir, command, after, files, given, input, status, startedAt, endedAt, error, items, model, sessionId, cost, billed, folder };
 }
 
 // The runs kept on disk, read as the process starts, oldest first. One that was going is stopped: its
@@ -199,12 +199,14 @@ function summarizeTool(name, input) {
 
 // A run as the browser sees it; with its transcript when `withItems`.
 // `files` are the task's own files as the run was given them ({ "task.txt": text, "prompt.txt": text
-// | null }), for the run dialog to show while the run is not yet a record. `machine` is this machine:
-// where the run is, as the runs of the other machines say theirs (ai/remote.js).
+// | null }), for the record; `given` the names of the files given with the run, and `folder` its
+// record's folder in the task folder (null until it has one), where they are, for the run dialog to
+// open them. `machine` is this machine: where the run is, as the runs of the other machines say
+// theirs (ai/remote.js).
 function publicRun(run, withItems = false) {
-  const { id, task, cwd, taskDir, command, status, startedAt, endedAt, error, model, sessionId, cost, billed, after, files } = run;
+  const { id, task, cwd, taskDir, command, status, startedAt, endedAt, error, model, sessionId, cost, billed, after, files, given, folder } = run;
   const pending = run.pending ? { id: run.pending.id, kind: run.pending.kind, i: run.pending.i } : null;
-  return { id, machine, task, cwd, taskDir, command, status, startedAt, endedAt, error, pending, model, sessionId, cost, billed, after, files, ...(withItems ? { items: run.items } : {}) };
+  return { id, machine, task, cwd, taskDir, command, status, startedAt, endedAt, error, pending, model, sessionId, cost, billed, after, files, given, folder, ...(withItems ? { items: run.items } : {}) };
 }
 
 function listRuns(withItems = false) {
@@ -266,8 +268,8 @@ function startRun({ space, taskDir, taskRef, id = null, after = null, files = []
   }
   const startedAt = Date.now();
   let folder = null;
+  let rec = null;
   if (given.length) {
-    let rec;
     try {
       rec = record.beginRun(taskDir, startedAt, given);
     } catch (e) {
@@ -281,6 +283,7 @@ function startRun({ space, taskDir, taskRef, id = null, after = null, files = []
     key,
     startedAt,
     folder,            // its record, there already when files were given with the run
+    given: rec ? rec.files : [],  // the names of the files given with the run, in its record
     task: { ...taskRef, id: d.task.id, title: d.title, key },
     cwd: d.cwd,
     taskDir,
@@ -310,8 +313,8 @@ function startPrompt({ prompt, id = null, cwd = os.homedir(), title = '', work =
   const given = (Array.isArray(files) ? files : []).filter(f => f && typeof f.name === 'string' && Buffer.isBuffer(f.data));
   const startedAt = Date.now();
   let givenDir = null;
+  let rec = null;
   if (given.length) {
-    let rec;
     try {
       rec = record.beginRun(store ? store.dirOf(id) : path.join(os.tmpdir(), `tm-run-${id}`), startedAt, given);
     } catch (e) {
@@ -325,6 +328,7 @@ function startPrompt({ prompt, id = null, cwd = os.homedir(), title = '', work =
     key,
     startedAt,
     givenDir,          // where the files given with the prompt are, for claude to read them there
+    given: rec ? rec.files : [],  // their names
     task: { work: String(work || ''), repository: String(repository || ''), rel: '', id: '', title: clip(String(title || '').trim() || typed.split(/\r?\n/)[0].trim(), TITLE_MAX), key, free: true },
     cwd,
     taskDir: null,

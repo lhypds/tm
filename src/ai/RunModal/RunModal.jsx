@@ -40,13 +40,11 @@ import styles from "./run.module.css";
 // it was taken; `files` the Files dropped on the box, `after` what its checkboxes say Claude does
 // with the changes), there while the run goes too: sent then, the message waits, its line saying so,
 // and is the next turn once this one is done. Closing the
-// dialog (esc, ×, onClose) leaves the run going. Under the transcript, "Prompts": the task.txt and
-// prompt.txt Claude was given, a click previewing one (onPreview(file); shown while `file` is set,
-// onPreview(null) closes it) as they were: for a record, the copies kept in it; for the run going,
-// the texts it was given (`run.files`), whatever became of the files since. They are handed up as
-// listed (onPrompts(files)), for j / k to walk; `selectedPrompt` is the rel of the one the keyboard
-// is on, shaded as a chosen file is.
-export default function RunModal({ task, run, runs, saved, folder, file, selectedPrompt, onPrompts, onPreview, onClose, onStop, onAnswer, onContinue }) {
+// dialog (esc, ×, onClose) leaves the run going. The files given with the run, and with each message
+// it was gone on with, are named under their ❯ line; a click on one opens it (onPreview(file), file
+// { name, rel } in the task's folder: the run's record, a turn's folder in it; shown while `file` is
+// set, onPreview(null) closes it), once the run has its record folder here.
+export default function RunModal({ task, run, runs, saved, folder, file, onPreview, onClose, onStop, onAnswer, onContinue }) {
   const { t } = useTranslation();
 
   // The record to show: the one picked, while the task still has it. Read when it changes.
@@ -86,17 +84,11 @@ export default function RunModal({ task, run, runs, saved, folder, file, selecte
             : shown.status === "stopped"
               ? t("ai.stopped")
               : t("ai.failed");
-  const prompts = !task
-    ? []
-    : wanted
-      ? (record?.files || []).map((name) => ({ name, rel: `${task.rel}/${wanted}/${name}` }))
-      : Object.entries(shown?.files || {})
-          .filter(([, text]) => typeof text === "string")
-          .map(([name, text]) => ({ name, rel: `${task.rel}/${name}`, url: `data:text/plain;charset=utf-8,${encodeURIComponent(text)}` }));
-  const promptsKey = prompts.map((f) => `${f.rel}\n${f.url || ""}`).join("\n");
-  useEffect(() => {
-    onPrompts(prompts);
-  }, [promptsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A file given with the run, or with a message (`item.folder`: the turn's folder in the record's),
+  // opened from its name: where it is in the task folder. Only once the run's record folder is here
+  // (a record's is; a run's once it has written it, which is from the start when files were given).
+  const recordFolder = wanted || shown?.folder || "";
+  const openFile = task && recordFolder ? (item, name) => onPreview({ name, rel: [task.rel, recordFolder, item.folder, name].filter(Boolean).join("/") }) : undefined;
   const where = shown?.machine && !queued ? ` · ${shown.machine}` : "";
   const when = record ? ` · ${formatDateTime(record.startedAt)}` : "";
   // The head's row: the folder the run works in.
@@ -146,7 +138,7 @@ export default function RunModal({ task, run, runs, saved, folder, file, selecte
                 </span>
               </div>
             )}
-            <Transcript ref={listRef} run={shown} loading={!!wanted && !record} onAnswer={(body) => onAnswer(live, body)} />
+            <Transcript ref={listRef} run={shown} loading={!!wanted && !record} onAnswer={(body) => onAnswer(live, body)} onFile={openFile} />
             {continued && (
               <div className={styles.foot}>
                 <Continue
@@ -160,28 +152,6 @@ export default function RunModal({ task, run, runs, saved, folder, file, selecte
               </div>
             )}
           </div>
-          {prompts.length > 0 && (
-            <div className={styles.prompts}>
-              <div className="muted">{t("ai.prompts")}</div>
-              <ul className={styles.promptList}>
-                {prompts.map((f) => (
-                  <li key={f.rel} data-selected={f.rel === selectedPrompt}>
-                    <button
-                      type="button"
-                      className={styles.promptName}
-                      tabIndex={-1}
-                      onClick={(e) => {
-                        e.currentTarget.blur(); // a focused button would keep space and q from the page
-                        onPreview(f);
-                      }}
-                    >
-                      {f.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </div>
       </Modal>
       {/* after the dialog, so it stacks in front of it; read only: a record's copies are what Claude
@@ -194,12 +164,13 @@ export default function RunModal({ task, run, runs, saved, folder, file, selecte
 // What a run's transcript is made of, one after the other, with no box of its own: Claude's text,
 // the tools it calls, what it asks (answered right there: onAnswer(body)) and how it ended, then,
 // while the run goes, what Claude is at. Here in the transcript's box; in the Machines dialog under
-// the run's line (see MachinesModal). `loading`: a record is being read, nothing to say yet.
-export function RunItems({ run, loading = false, onAnswer }) {
+// the run's line (see MachinesModal). `loading`: a record is being read, nothing to say yet. With
+// onFile(item, name), the files named under a message are opened by a click (see UserItem).
+export function RunItems({ run, loading = false, onAnswer, onFile }) {
   return (
     <>
       {(run?.items || []).map((item, i) => (
-        <Item key={i} item={item} pending={run.pending?.i === i} billed={run.billed} command={run.command || ""} onAnswer={onAnswer} />
+        <Item key={i} item={item} pending={run.pending?.i === i} billed={run.billed} command={run.command || ""} onAnswer={onAnswer} onFile={onFile} />
       ))}
       {!loading && (!run || ((run.status === "running" || run.status === "queued") && !run.pending)) && <Working run={run} />}
     </>
@@ -211,9 +182,9 @@ export function RunItems({ run, loading = false, onAnswer }) {
 // times a second, a scroll position within a few pixels of the end would be snapped back before the
 // next wheel tick), and scrolling to the end again follows it again (the ref is its scrolling
 // element). It begins with the run itself, under the task's title, whose line opens on the command
-// line it was started with (the run's `command`). `loading`: a record is being read, nothing to say
-// yet.
-const Transcript = forwardRef(function Transcript({ run, loading, onAnswer }, ref) {
+// line it was started with (the run's `command`), with the files given with the run (`given`) named
+// under it. `loading`: a record is being read, nothing to say yet. onFile: see RunItems.
+const Transcript = forwardRef(function Transcript({ run, loading, onAnswer, onFile }, ref) {
   const listRef = useRef(null);
   const follow = useRef(true);
   const items = run?.items;
@@ -240,8 +211,8 @@ const Transcript = forwardRef(function Transcript({ run, loading, onAnswer }, re
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 2; // at the end again: followed again
       }}
     >
-      {run && (run.command || run.input) && <UserItem item={{ text: run.task?.title || String(run.input || "").split(/\r?\n/)[0], command: run.command || "" }} />}
-      <RunItems run={run} loading={loading} onAnswer={onAnswer} />
+      {run && (run.command || run.input) && <UserItem item={{ text: run.task?.title || String(run.input || "").split(/\r?\n/)[0], command: run.command || "", files: run.given || [] }} onFile={onFile} />}
+      <RunItems run={run} loading={loading} onAnswer={onAnswer} onFile={onFile} />
     </ScrollArea>
   );
 });
@@ -282,12 +253,12 @@ function Working({ run }) {
   );
 }
 
-function Item({ item, pending, billed, command, onAnswer }) {
+function Item({ item, pending, billed, command, onAnswer, onFile }) {
   switch (item.type) {
     case "text":
       return <div className={styles.text}>{item.text}</div>;
     case "user": // what the run was gone on with, typed under its transcript, and the files given with it
-      return <UserItem item={item} command={command} />;
+      return <UserItem item={item} command={command} onFile={onFile} />;
     case "tool":
       return <ToolItem item={item} />;
     case "permission":
@@ -304,14 +275,15 @@ function Item({ item, pending, billed, command, onAnswer }) {
 }
 
 // The run itself (under the task's title) or a message the run was gone on with, as `❯ <text>`, in
-// bold, with the files given with it under it; while the message waits for the turn going to end
+// bold, with the files given with it named under it, each a link that opens it when onFile(item,
+// name) is given; while the message waits for the turn going to end
 // (`queued`), or was dropped as the run stopped or failed (`cancelled`), the line says so, greyed. A
 // click on the line shows under it, in grey, the command line Claude Code was started with for it:
 // the item's own (`item.command`: the run's for its first line, a turn's for a message, the session
 // resumed), else the run's (`command`: a message from before the turns kept theirs, or one whose
 // turn has not started yet), else the whole text Claude gets as the message (`input`); a click again
 // hides it.
-export function UserItem({ item, command = "" }) {
+export function UserItem({ item, command = "", onFile }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const note = item.queued ? t("ai.queuedMessage") : item.cancelled ? t("ai.cancelled") : "";
@@ -334,7 +306,28 @@ export function UserItem({ item, command = "" }) {
         {`❯ ${item.text}`}
         {note && <span className={styles.userNote}>{` · ${note}`}</span>}
       </button>
-      {(item.files || []).length > 0 && <div className={styles.userFiles}>{item.files.join("  ·  ")}</div>}
+      {(item.files || []).length > 0 && (
+        <div className={styles.userFiles}>
+          {item.files.map((name) =>
+            onFile ? (
+              <button
+                key={name}
+                type="button"
+                className={styles.userFile}
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur(); // a focused button would keep space and q from the page
+                  onFile(item, name);
+                }}
+              >
+                {name}
+              </button>
+            ) : (
+              <span key={name}>{name}</span>
+            ),
+          )}
+        </div>
+      )}
       {open && detail && <pre className={styles.userInput}>{detail}</pre>}
     </div>
   );

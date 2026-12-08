@@ -825,8 +825,6 @@ export default function Home({ all = false }) {
   const [runKey, setRunKey] = useState(null);
   const [runFolder, setRunFolder] = useState(null); // a record picked from the list under the prompt, shown whatever run is going
   const [runFile, setRunFile] = useState(null); // the task.txt or prompt.txt previewed from the run dialog
-  const [runPrompts, setRunPrompts] = useState([]); // those the run dialog lists, in its order (see RunModal)
-  const [runPromptRel, setRunPromptRel] = useState(null); // the one of them the keyboard is on
   const [runSeed, setRunSeed] = useState(null); // the task the dialog was opened for, shown until the list has it (one just created)
   const runTask = runKey ? tasks.find((task) => task.key === runKey) || (runSeed?.key === runKey ? runSeed : null) : null;
   // The records are the selected task's: the dialog shows them for that task only.
@@ -851,7 +849,6 @@ export default function Home({ all = false }) {
     setRunSeed(task);
     setRunFolder(folder);
     setRunFile(null);
-    setRunPromptRel(null);
   };
   // A run starts, with what to do after the work as the checkboxes under the prompt say (`after`:
   // a new task's own, see saveEditor), on `machine` when the task's folder is synced by two;
@@ -934,7 +931,6 @@ export default function Home({ all = false }) {
     setRunSeed(null);
     setRunFolder(null);
     setRunFile(null);
-    setRunPromptRel(null);
     setLoads((n) => n + 1); // whatever the run left in the task folder (its record, its files) shows now
   };
   // The Machine runs dialog, opened from the header: every run of Claude Code the server has, under
@@ -1792,35 +1788,14 @@ export default function Home({ all = false }) {
       return false;
     }
     if (runKey !== null && runFile) {
-      // A file previewed from the run dialog: j / k step to the next / previous of the run's
-      // prompts, as they step through a task's files; q, enter and space close it, as they close
-      // a file's preview.
-      const move = moveIndex(name, runPrompts.findIndex((f) => f.rel === runFile.rel), runPrompts.length);
-      if (move !== null) {
-        if (move >= 0) {
-          setRunFile(runPrompts[move]);
-          setRunPromptRel(runPrompts[move].rel);
-        }
-        return true;
-      }
+      // A file previewed from the run dialog (one given with the run, opened from its transcript):
+      // q, enter and space close it, as they close a file's preview.
       if (!["q", "enter", "space"].includes(name)) return false;
       setRunFile(null);
       return true;
     }
     if (runKey !== null) {
-      // The run dialog: j / k walk the prompts listed under the transcript (task.txt, prompt.txt),
-      // and space / enter preview the one chosen. With none chosen, space and q close the dialog,
-      // as they close a file's preview.
-      const move = moveIndex(name, runPrompts.findIndex((f) => f.rel === runPromptRel), runPrompts.length);
-      if (move !== null) {
-        if (move >= 0) setRunPromptRel(runPrompts[move].rel);
-        return true;
-      }
-      const prompt = runPrompts.find((f) => f.rel === runPromptRel);
-      if (prompt && ["space", "enter"].includes(name)) {
-        setRunFile(prompt);
-        return true;
-      }
+      // The run dialog: space and q close it, as they close a file's preview.
       if (!["q", "space"].includes(name)) return false;
       closeRun();
       return true;
@@ -2809,12 +2784,7 @@ export default function Home({ all = false }) {
         saved={savedRuns}
         folder={runFolder}
         file={runFile}
-        selectedPrompt={runPromptRel}
-        onPrompts={setRunPrompts}
-        onPreview={(f) => {
-          setRunFile(f);
-          if (f) setRunPromptRel(f.rel);
-        }}
+        onPreview={setRunFile}
         onClose={closeRun}
         onStop={ai.stop}
         onAnswer={ai.answer}
