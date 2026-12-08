@@ -52,11 +52,31 @@
   background-color: var(--bg-hover);
 }
 
-/* The task's text while the pointer is on the brain beside the prompt, and while Claude names the
-   task: a dotted line just inside it, the target of what the brain writes. */
-.text.text[data-aim="true"] {
-  outline: 2px dotted var(--muted);
-  outline-offset: -5px;
+/* While the pointer is on the brain beside the prompt, and while Claude names the task (see Aim): a
+   dotted frame around the task's text, just outside its border, and a dotted wire from the brain to
+   the frame, in three parts: across from the brain, up beside the frame, across into it. Where the
+   two are on the screen, over the dialog (which clips nothing of them), and not in the pointer's way. */
+.aimFrame,
+.aimAcross,
+.aimUp {
+  position: fixed;
+  z-index: 1;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.aimFrame {
+  border: 2px dotted var(--muted);
+}
+
+.aimAcross {
+  height: 0;
+  border-top: 2px dotted var(--muted);
+}
+
+.aimUp {
+  width: 0;
+  border-left: 2px dotted var(--muted);
 }
 
 /* The text files dragged over the dialog would be dropped on: a dashed grey line just inside it (one

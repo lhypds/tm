@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Checkbox, Modal, showToast } from "@ui";
 import Attachments from "@components/Attachments";
 import PathPicker from "./PathPicker";
@@ -9,6 +9,58 @@ import { nameTask } from "@ai/api";
 import styles from "./editor.module.css";
 
 const NO_FILES = [];
+
+// While the pointer is on the brain beside a new task's prompt, and while Claude names the task: a
+// dotted frame around the task's text (`target`, the textarea's ref), just outside its border, and a
+// dotted wire from the brain (`from`, the button's ref) to the frame: out of the brain's right side,
+// up along the frame's right side, a little way from it, and into the middle of that side (the brain
+// is right under the text, so a line straight up would be a few dots). The text is what the brain
+// writes into. Drawn where the two are on the screen (position: fixed, so the dialog's own clipping
+// does not cut the frame), measured again as the window changes size or the dialog's body scrolls;
+// nothing while `on` is false.
+const AIM_GAP = 4; // how far outside the text's border the frame is
+const AIM_WIRE = 6; // how far from the frame's right side the wire runs up
+function Aim({ on, target, from }) {
+  const [box, setBox] = useState(null); // { frame, out, up, into }: the frame and the wire's three parts, each { left, top, width?, height? }
+  useLayoutEffect(() => {
+    if (!on) {
+      setBox(null);
+      return undefined;
+    }
+    const measure = () => {
+      const t = target.current?.getBoundingClientRect();
+      const b = from.current?.getBoundingClientRect();
+      if (!t || !b) return setBox(null);
+      const frame = { left: t.left - AIM_GAP, top: t.top - AIM_GAP, width: t.width + 2 * AIM_GAP, height: t.height + 2 * AIM_GAP };
+      const right = frame.left + frame.width;
+      const x = right + AIM_WIRE; // where the wire runs up
+      const y = b.top + b.height / 2; // where it leaves the brain
+      const mid = frame.top + frame.height / 2; // where it enters the frame
+      setBox({
+        frame,
+        out: { left: b.right, top: y - 1, width: Math.max(0, x - b.right) },
+        up: { left: x - 1, top: mid, height: Math.max(0, y - mid) },
+        into: { left: right, top: mid - 1, width: AIM_WIRE },
+      });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    document.addEventListener("scroll", measure, true);
+    return () => {
+      window.removeEventListener("resize", measure);
+      document.removeEventListener("scroll", measure, true);
+    };
+  }, [on, target, from]);
+  if (!box) return null;
+  return (
+    <>
+      <div className={styles.aimFrame} style={box.frame} aria-hidden="true" />
+      <div className={styles.aimAcross} style={box.out} aria-hidden="true" />
+      <div className={styles.aimUp} style={box.up} aria-hidden="true" />
+      <div className={styles.aimAcross} style={box.into} aria-hidden="true" />
+    </>
+  );
+}
 
 // An icon button beside the title, framed as the Task panel's (`.btn`); `dot` marks it. It never
 // keeps the focus, so the dialog's keys stay the dialog's.
@@ -55,8 +107,8 @@ function HeaderButton({ label, keys, dot, pressed, disabled, onClick, children }
 // prompt first (POST /api/ai/title: a short title on the first line, a short description under it),
 // and the task is created with that text (and executed). The brain at the right end of the
 // prompt's head does the same at once, into the task's text (replacing what is there); while the
-// pointer is on it, and while it works, the task's text is outlined in dots, as what it writes
-// into. Under its prompt
+// pointer is on it, and while it works, a dotted frame is drawn around the task's text, just outside
+// it, with a dotted line up to it from the brain: what it writes into (see Aim). Under its prompt
 // are two checkboxes, what Claude does with its changes once the work is done: "Commit & push"
 // (ticked as the dialog opens) and "Create PR", one or the other or neither; onSave gets it as
 // `after` ("push", "pr" or null). With a prompt typed there is also "Execute", beside the button:
@@ -169,6 +221,7 @@ export default function TaskEditorModal({
   const base = useRef({ text: "", prompt: "" }); // the texts as saved, to tell what was typed
   const textRef = useRef(null);
   const promptRef = useRef(null);
+  const brainRef = useRef(null); // the brain beside the prompt, where the Aim's line starts
   const keySaved = useRef(false); // saved with cmd/ctrl+s since the dialog opened (a new task's create too)
   const taskKey = task?.key ?? null;
 
@@ -456,7 +509,6 @@ export default function TaskEditorModal({
           readOnly={generating}
           data-selected={chosen === "task"}
           data-over={over === "task"}
-          data-aim={!task && (aim || generating)}
           onFocus={() => choose("task")}
           onChange={(e) => setText(e.target.value)}
           aria-label={titleText}
@@ -484,6 +536,7 @@ export default function TaskEditorModal({
               <span>{t("panel.prompt")}</span>
               {!task && (
                 <button
+                  ref={brainRef}
                   type="button"
                   className={`btn ${styles.generate}`}
                   tabIndex={-1}
@@ -542,6 +595,9 @@ export default function TaskEditorModal({
             )}
           </>
         )}
+
+        {/* the dotted frame around the task's text, and the line to it from the brain */}
+        <Aim on={!task && promptOpen && (aim || generating)} target={textRef} from={brainRef} />
 
         <div className={styles.actions}>
           <span className={`muted ${styles.hint}`}>{t("editor.saveHint")}</span>
