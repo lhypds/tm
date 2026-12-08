@@ -26,16 +26,24 @@
 }
 
 /* Nothing in the app shows a scrollbar, in either direction; everything that overflows still
-   scrolls (wheel, trackpad, keys). Scrolling stops dead at the edge in both axes: no
-   rubber-band bounce and no chaining to the parent or the viewport. One rule here, so no
-   component needs its own. */
+   scrolls (wheel, trackpad, keys). One rule here, so no component needs its own. */
 * {
   scrollbar-width: none;
-  overscroll-behavior: none;
 }
 
 *::-webkit-scrollbar {
   display: none;
+}
+
+/* The page itself never moves: no rubber-band bounce at an edge, in either axis, and no swipe back
+   through the history. On the viewport only: set on everything, the rule also stopped a wheel dead
+   over anything that overflows but is not meant to scroll (a line cut with an ellipsis, a tool's
+   path in a transcript) and over a box with nothing to scroll just then (a text box, a tool's
+   output), since Chrome lets none of those pass the wheel on to the list they are in. Inside the
+   page, scrolling chains as usual. */
+html,
+body {
+  overscroll-behavior: none;
 }
 
 body {

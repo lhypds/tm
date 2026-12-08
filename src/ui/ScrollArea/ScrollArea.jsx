@@ -16,8 +16,8 @@ import styles from "./scrollarea.module.css";
 //   contentClassName  for the element that scrolls: padding, and how what is in it is laid out.
 //
 // Anything else, and the ref, goes to the element that scrolls (its onScroll is called too). A wheel
-// turned anywhere over the area scrolls it, over the bar and over a text box in it too (see
-// scrollWith, which a head beside the area can use the same way); onWheel, given, is called for the
+// turned over the bar scrolls the content as one over the content does (see scrollWith, which a head
+// beside the area can use the same way); onWheel, given, is called for the
 // whole area, the bar included (whoever follows the end of the content lets go of it on a wheel up:
 // a scroll event alone cannot tell the reader's wheel from the content growing).
 
@@ -25,25 +25,17 @@ import styles from "./scrollarea.module.css";
 // still be seen and caught.
 const MIN_THUMB = 20;
 
-// A wheel turned over `view`'s area, or over something beside it (a head, a bar), scrolls `view`
-// wherever the browser would not: the app lets no scroll chain to a parent (global.css, so that
-// nothing bounces), which also stops a wheel dead over anything that scrolls by itself but has
-// nothing to scroll just then (a text box, a tool's output, the end of either). `e` is the wheel
-// event, taken on the element the area is in (its currentTarget). Left to the browser when the wheel
-// is over something that scrolls by itself and still can, or over the view's own content with
-// nothing of that kind in between (the browser scrolls the view then).
+// A wheel turned beside `view` (over the bar, or over a head above the area) scrolls `view`, which
+// the browser would not do: those are not in it, so the wheel goes up to whatever is around the area
+// instead. `e` is the wheel event, taken on the element the area is in (its currentTarget). Left to
+// the browser when the wheel is over the view's own content: it scrolls the view, or, when the
+// wheel is over something in it that scrolls by itself (a text box, a tool's output), that first and
+// the view once that is at its end.
 export function scrollWith(view, e) {
   if (!view) return;
   const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * view.clientHeight : e.deltaY;
   if (!dy) return;
-  for (let el = e.target; el && el !== e.currentTarget; el = el.parentElement) {
-    if (el === view) return;
-    const overflow = getComputedStyle(el).overflowY;
-    if (overflow !== "auto" && overflow !== "scroll") continue;
-    const room = el.scrollHeight > el.clientHeight + 1 && (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1);
-    if (room) return;
-    break; // it would take the wheel and do nothing with it
-  }
+  for (let el = e.target; el && el !== e.currentTarget; el = el.parentElement) if (el === view) return;
   view.scrollTop += dy;
 }
 
