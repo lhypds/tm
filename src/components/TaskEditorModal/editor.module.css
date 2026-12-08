@@ -52,6 +52,13 @@
   background-color: var(--bg-hover);
 }
 
+/* The task's text while the pointer is on the brain beside the prompt, and while Claude names the
+   task: a dotted line just inside it, the target of what the brain writes. */
+.text.text[data-aim="true"] {
+  outline: 2px dotted var(--muted);
+  outline-offset: -5px;
+}
+
 /* The text files dragged over the dialog would be dropped on: a dashed grey line just inside it (one
    outside is cut off at the top of the dialog's body). */
 .text.text[data-over="true"] {
@@ -82,6 +89,12 @@
 
 .promptHead > span {
   font-size: 14px;
+}
+
+/* At the right end of a new task's prompt head: the brain that names the task from the prompt,
+   framed as the buttons beside the title (global .btn). */
+.generate {
+  margin-left: auto;
 }
 
 /* A files area under a text (the task's files, or those given with the run): as tall as its list,

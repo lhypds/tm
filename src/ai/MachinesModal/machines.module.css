@@ -246,17 +246,20 @@
 }
 
 /* The one thing run that is picked, as a terminal's screen: a run of Claude with its transcript, or
-   what a tm command prints, filling the right side and scrolling in itself. */
+   what a tm command prints, filling the right side and scrolling in itself, with the app's scrollbar
+   (ScrollArea) at its right edge: `.output` is the area, `.outputBody` what scrolls in it. */
 .output {
   flex: 1;
   min-height: 120px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.outputBody {
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  overflow-y: auto;
-  background: var(--bg);
-  color: var(--fg);
   line-height: 1.5;
   outline: none;
   user-select: text;

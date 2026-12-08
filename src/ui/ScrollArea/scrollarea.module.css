@@ -1,0 +1,57 @@
+/* The content and, beside it, the bar (see ScrollArea). */
+.area {
+  display: flex;
+  min-height: 0;
+}
+
+/* What scrolls. The browser's own bar is hidden (global.css); the one below stands in. */
+.view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: scroll;
+}
+
+/* Given the keyboard so that its keys scroll, not to be acted on. */
+.view:focus {
+  outline: none;
+}
+
+/* An ink track, and the current position on it in the background's colour, with a line between it
+   and the content. Square. Only there while there is something to scroll, unless it is always there. */
+.bar {
+  display: none;
+  flex: 0 0 10px;
+  background: var(--border);
+  cursor: default;
+  user-select: none;
+  touch-action: none;
+}
+
+.always > .bar,
+.area[data-overflows="true"] > .bar {
+  display: block;
+}
+
+.thumb {
+  background: var(--bg);
+  /* Only towards the content: whatever frames the area has the other sides. */
+  border-left: var(--line) solid var(--border);
+}
+
+/* Inverted: the track is the background, with the line still towards the content, and the current
+   position on it is ink. */
+.invert > .bar {
+  background: var(--bg);
+  border-left: var(--line) solid var(--border);
+}
+
+.invert > .bar > .thumb {
+  background: var(--border);
+  border-left: 0;
+}
+
+/* With nothing to scroll the track alone is left: the bar never turns solid ink. */
+.invert[data-overflows="false"] > .bar > .thumb {
+  visibility: hidden;
+}

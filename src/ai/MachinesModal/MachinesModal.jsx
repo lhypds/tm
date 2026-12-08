@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, TextArea, Checkbox, showToast } from "@ui";
+import { Modal, TextArea, Checkbox, ScrollArea, showToast } from "@ui";
 import MachineDot from "@components/MachineDot";
 import ConfirmModal from "@components/ConfirmModal";
 import { StopIcon, XIcon } from "@components/icons";
@@ -180,7 +180,7 @@ function Given({ files, busy, onRemove }) {
 // answered right there (onAnswer(run, body)). Under a run that is over (and has a session), a box to
 // go on with its conversation (see Continue; onContinue(run, text, files), resolving to whether it
 // was taken; `files` the Files dropped on the box): the run is running again, what was typed an item of its transcript. The side follows its end while it is scrolled to the
-// end. What was just run shows: on the machine picked when it is one of those run on, else on the
+// end, and has the app's own scrollbar at its right edge (ScrollArea, always there). What was just run shows: on the machine picked when it is one of those run on, else on the
 // first of them. A machine that refuses a command says so in a sub item of its own; one whose tm is
 // older sends no output, and its command stays "running".
 //
@@ -606,9 +606,11 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                     )}
                   </div>
                 )}
-                <div
+                <ScrollArea
                   ref={outRef}
+                  always
                   className={styles.output}
+                  contentClassName={styles.outputBody}
                   tabIndex={-1}
                   aria-label={t("machines.output")}
                   onScroll={(e) => {
@@ -654,7 +656,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                       {shown.kind === "command" && shown.c.text && <pre className={styles.entryText}>{plain(shown.c.text)}</pre>}
                     </div>
                   )}
-                </div>
+                </ScrollArea>
               </div>
             </div>
           )}

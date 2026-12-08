@@ -101,3 +101,10 @@ export const analyzeFile = (file, space) =>
     body: file,
     signal: AbortSignal.timeout(ANALYZE_WAIT_MS),
   });
+
+// A new task named by Claude Code on the server from its prompt (the new task dialog's brain beside
+// the prompt, and its Create with the text left empty): { text }, a short title on the first line and
+// a short description under it (see ai/title.js). `text`: what was typed as the task text so far.
+// Given up after TITLE_WAIT_MS.
+const TITLE_WAIT_MS = 2 * 60 * 1000;
+export const nameTask = (prompt, text = "") => request("/api/ai/title", { ...json("POST", { prompt, text }), signal: AbortSignal.timeout(TITLE_WAIT_MS) });

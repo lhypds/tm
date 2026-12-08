@@ -20,7 +20,11 @@
 //                                    those with a tasks folder by their descriptions, work / repository
 //                                    the one open in the web UI (see ai/analyze.js; the search box's
 //                                    enter on a pasted URL or file)
-//   GET    /api/ai/machines          the machines Claude Code can be run on from here: { machines }
+//   POST   /api/ai/title             { prompt, text? }: Claude Code names the task the prompt is for, here: { text },
+//                                    a short title on the first line and a short description under it (see
+//                                    ai/title.js; the new task dialog's brain beside the prompt, and its Create
+//                                    with the task text left empty). `text` is what was typed so far
+//   GET    /api/ai/machines         the machines Claude Code can be run on from here: { machines }
 //   DELETE /api/ai/machines/<name>   forget a machine: { ok }
 //   POST   /api/ai/machine/run       { machine, prompt, files? }: start Claude Code on that machine with the prompt as
 //                                    it is, on no task, in its user's home folder; 201 { run }. `files` are the keys
@@ -74,6 +78,7 @@ const session = require('../../ai/session');
 const remote = require('../../ai/remote');
 const record = require('../../ai/record');
 const { analyze } = require('../../ai/analyze');
+const { nameTask } = require('../../ai/title');
 const { appendLog } = require('../../utils/logfile');
 const { DEFAULT_DATA_DIR } = require('../config');
 
@@ -262,6 +267,23 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
       const r = await analyze({ url, name, data: Buffer.isBuffer(req.body) ? req.body : null, spaces, current: open ? open.path : '', log });
       const picked = spaces.find(s => s.path === r.space);
       res.json({ text: r.text, space: picked ? { work: picked.work, repository: picked.repository } : null });
+    } catch (e) {
+      log(`failed: ${e.message}`);
+      throw httpError(502, e.message);
+    }
+  });
+
+  // A new task named by Claude Code, from its prompt, on this machine; nothing is written.
+  app.post('/api/ai/title', async (req, res) => {
+    const body = req.body || {};
+    if (typeof body.prompt !== 'string' || !body.prompt.trim()) throw httpError(400, 'Missing prompt.');
+    const log = (text) => {
+      try {
+        for (const l of String(text).replace(/\s+$/, '').split('\n')) appendLog(logFile, `${new Date().toISOString()} title ${l}\n`);
+      } catch (e) { /* the log is not worth failing the naming */ }
+    };
+    try {
+      res.json({ text: await nameTask({ prompt: body.prompt, text: typeof body.text === 'string' ? body.text : '', log }) });
     } catch (e) {
       log(`failed: ${e.message}`);
       throw httpError(502, e.message);

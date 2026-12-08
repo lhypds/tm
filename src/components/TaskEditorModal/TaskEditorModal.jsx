@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
-import { Checkbox, Modal } from "@ui";
+import { Checkbox, Modal, showToast } from "@ui";
 import Attachments from "@components/Attachments";
 import PathPicker from "./PathPicker";
 import { BrainIcon, CodeIcon, FolderIcon, TrashIcon } from "@components/icons";
 import { moveIndex, withKey } from "@utils/keys";
+import { nameTask } from "@ai/api";
 import styles from "./editor.module.css";
 
 const NO_FILES = [];
@@ -47,9 +48,15 @@ function HeaderButton({ label, keys, dot, pressed, disabled, onClick, children }
 // its saved text, null for none, undefined until read). With a prompt typed there the button reads
 // "Save & Execute" (`execute`): the task is saved and Claude Code runs on it; with it blank or
 // hidden, "Save". The button is greyed out while the task's text is blank. For a new task the
-// prompt starts hidden; for an existing one as it was last left (`promptDefault`, onPromptOpen(open)
+// prompt starts shown; for an existing one as it was last left (`promptDefault`, onPromptOpen(open)
 // keeps it), and shown whenever its prompt has text.
-// A new task's button reads "Create", and "Create & Execute" with a prompt typed. Under its prompt
+// A new task's button reads "Create", and "Create & Execute" with a prompt typed. A new task's text
+// can be left empty when its prompt is typed: Create then has Claude Code name the task from the
+// prompt first (POST /api/ai/title: a short title on the first line, a short description under it),
+// and the task is created with that text (and executed). The brain at the right end of the
+// prompt's head does the same at once, into the task's text (replacing what is there); while the
+// pointer is on it, and while it works, the task's text is outlined in dots, as what it writes
+// into. Under its prompt
 // are two checkboxes, what Claude does with its changes once the work is done: "Commit & push"
 // (ticked as the dialog opens) and "Create PR", one or the other or neither; onSave gets it as
 // `after` ("push", "pr" or null). With a prompt typed there is also "Execute", beside the button:
@@ -79,7 +86,8 @@ function HeaderButton({ label, keys, dot, pressed, disabled, onClick, children }
 // `noRunner` says the task cannot run). On
 // an existing task also: enter / space open the attachment chosen, d deletes it (onDeleteFile), or
 // the task with none chosen, o opens the folder, and q, space or enter close the dialog while
-// nothing was typed. A new task opens with the caret in its text, an existing one with nothing chosen.
+// nothing was typed. A new task opens with the caret in its prompt (in its text when it comes with
+// text, a pasted link's), an existing one with nothing chosen.
 export default function TaskEditorModal({
   isOpen,
   task,
@@ -156,13 +164,16 @@ export default function TaskEditorModal({
   const [promptPending, setPromptPending] = useState([]); // a new task's Files to give with its run
   const [after, setAfter] = useState("push"); // a new task's: what Claude does with its changes after the work
   const [section, setSection] = useState(null); // the text the caret is in, or was last, or j / k chose: "task" or "prompt"; null: none yet
+  const [generating, setGenerating] = useState(false); // Claude is naming the new task from its prompt
+  const [aim, setAim] = useState(false); // the pointer is on the brain beside the prompt: the task's text is its target
   const base = useRef({ text: "", prompt: "" }); // the texts as saved, to tell what was typed
   const textRef = useRef(null);
   const promptRef = useRef(null);
   const keySaved = useRef(false); // saved with cmd/ctrl+s since the dialog opened (a new task's create too)
   const taskKey = task?.key ?? null;
 
-  // Opened (or for another task): the saved texts, nothing chosen, and for a new task the caret in its text.
+  // Opened (or for another task): the saved texts, nothing chosen, and for a new task the prompt
+  // shown and the caret in it (in its text when it came with text).
   useEffect(() => {
     if (!isOpen) return;
     base.current = { text: savedText, prompt: savedPrompt };
@@ -171,9 +182,12 @@ export default function TaskEditorModal({
     setPending(taskKey ? [] : initialFiles || []);
     setPromptPending([]);
     setAfter("push");
-    setPromptOpen(taskKey ? !!promptDefault : false);
-    setSection(taskKey ? null : "task");
-    if (!taskKey) textRef.current?.focus();
+    setPromptOpen(taskKey ? !!promptDefault : true);
+    setGenerating(false);
+    setAim(false);
+    const start = taskKey ? null : initialText ? "task" : "prompt";
+    setSection(start);
+    if (start) focusText(start);
   }, [isOpen, taskKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -211,7 +225,9 @@ export default function TaskEditorModal({
   const addGiven = (list) => setGivenFiles([...givenFiles, ...list]);
   const addFiles = (list) => (task ? onAddFiles?.(list) : setPending((p) => [...p, ...list]));
   const execute = promptOpen && !!prompt.trim(); // a blank prompt is not executed
-  const blocked = !text.trim(); // nothing to save
+  const canName = !task && execute; // a new task with a prompt can be named from it
+  const blocked = !text.trim() && !canName; // nothing to save, and nothing to name it from
+  const busy = saving || generating;
   const going = !!run && (run.status === "running" || run.status === "queued");
   const chosen = selectedRel ? null : section === "prompt" && !promptOpen ? "task" : section;
 
@@ -234,15 +250,44 @@ export default function TaskEditorModal({
     }
   }
 
-  function submit(e, keep = false) {
+  // The new task named by Claude from its prompt, into its text: resolves to the text, or null when
+  // it could not be (said in a toast), or the dialog was closed meanwhile.
+  const generation = useRef(0);
+  async function generate() {
+    if (!canName || generating) return null;
+    const id = ++generation.current;
+    setGenerating(true);
+    try {
+      const { text: made } = await nameTask(prompt, text);
+      if (id !== generation.current) return null;
+      setText(made);
+      return made;
+    } catch (e) {
+      if (id === generation.current) showToast(e.message, 5000, "bottom", "error");
+      return null;
+    } finally {
+      if (id === generation.current) setGenerating(false);
+    }
+  }
+  useEffect(() => {
+    if (!isOpen) generation.current++; // closed while naming: what comes of it is dropped
+  }, [isOpen]);
+
+  async function submit(e, keep = false) {
     e?.preventDefault();
-    if (saving || blocked) return;
+    if (busy || blocked) return;
+    // a new task with its text left empty is named from its prompt first
+    let made = text;
+    if (!text.trim()) {
+      made = await generate();
+      if (made === null) return;
+    }
     if (keep) keySaved.current = true;
-    onSave({ text, files: pending, prompt: promptOpen ? prompt : null, execute: execute && !keep, keep, ...(task ? {} : { after, promptFiles: promptOpen ? promptPending : [] }) });
+    onSave({ text: made, files: pending, prompt: promptOpen ? prompt : null, execute: execute && !keep, keep, ...(task ? {} : { after, promptFiles: promptOpen ? promptPending : [] }) });
   }
   // A new task's Execute: the prompt runs, and no task is created.
   function executeOnly() {
-    if (saving || !execute || noRunner || promptPending.length) return;
+    if (busy || !execute || noRunner || promptPending.length) return;
     onExecute({ text, prompt, after });
   }
   // The task's run going is shown; otherwise it is saved and executed.
@@ -407,9 +452,11 @@ export default function TaskEditorModal({
           ref={textRef}
           className={styles.text}
           value={text}
-          placeholder={task ? t("common.untitled") : undefined}
+          placeholder={task ? t("common.untitled") : generating ? t("editor.generating") : canName ? t("editor.generatedHint") : undefined}
+          readOnly={generating}
           data-selected={chosen === "task"}
           data-over={over === "task"}
+          data-aim={!task && (aim || generating)}
           onFocus={() => choose("task")}
           onChange={(e) => setText(e.target.value)}
           aria-label={titleText}
@@ -431,9 +478,29 @@ export default function TaskEditorModal({
 
         {promptOpen && (
           <>
-            {/* the prompt's head, as the panel's divider: its name */}
+            {/* the prompt's head, as the panel's divider: its name, and for a new task the brain that
+                names it from the prompt, at the right end */}
             <div className={styles.promptHead}>
               <span>{t("panel.prompt")}</span>
+              {!task && (
+                <button
+                  type="button"
+                  className={`btn ${styles.generate}`}
+                  tabIndex={-1}
+                  disabled={busy || !execute}
+                  aria-busy={generating}
+                  title={generating ? t("editor.generating") : t("editor.generate")}
+                  aria-label={t("editor.generate")}
+                  onMouseEnter={() => setAim(true)}
+                  onMouseLeave={() => setAim(false)}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    generate();
+                  }}
+                >
+                  <BrainIcon />
+                </button>
+              )}
             </div>
             <textarea
               ref={promptRef}
@@ -482,12 +549,12 @@ export default function TaskEditorModal({
             {t("common.cancel")}
           </button>
           {!task && execute && (
-            <button type="button" className="btn lg" onClick={executeOnly} disabled={saving || !!noRunner || promptPending.length > 0} title={noRunner || t(promptPending.length ? "editor.executeNoFiles" : "editor.executeTip")}>
+            <button type="button" className="btn lg" onClick={executeOnly} disabled={busy || !!noRunner || promptPending.length > 0} title={noRunner || t(promptPending.length ? "editor.executeNoFiles" : "editor.executeTip")}>
               {t("editor.execute")}
             </button>
           )}
-          <button type="submit" className="btn lg primary" disabled={saving || blocked} title={saveLabel}>
-            {saving ? t("editor.saving") : saveLabel}
+          <button type="submit" className="btn lg primary" disabled={busy || blocked} title={!text.trim() && canName ? t("editor.generatedHint") : saveLabel}>
+            {saving ? t("editor.saving") : generating ? t("editor.generating") : saveLabel}
           </button>
         </div>
       </form>

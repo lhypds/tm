@@ -4,3 +4,4 @@ export { default as TextArea } from "./TextArea";
 export { default as Checkbox } from "./Checkbox";
 export { Highlighted, useHighlight } from "./Highlight";
 export { default as FileName } from "./FileName";
+export { default as ScrollArea } from "./ScrollArea";
