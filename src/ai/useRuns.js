@@ -19,8 +19,9 @@ export const isMachineRun = (r) => !!r?.task?.free && !r.task.work;
 // Files given with the run (dropped under the prompt), which are sent first.
 // startOn(machine, prompt) starts a run on no task, on a machine (the Machines dialog);
 // startIn(space, { prompt, text, after }) one in a space, on no task either (the new task dialog's Execute).
-// `commands` is the tm commands given to the machines (the Machines dialog's "/restart"), by id:
-// { id, machine, command, startedAt, text, done, code }, `text` what the command printed so far.
+// `commands` is the tm commands given to the machines (the Machines dialog's "/restart", or `/exec
+// "ls -la"`), by id: { id, machine, command, arg, startedAt, text, done, code }, `arg` the shell
+// command of an /exec ('' for the others) and `text` what the command printed so far.
 // `going` is the runs still going (running or queued), oldest first: the header's Machine runs
 // button has a dot while there is one (the dialog lists every run, under its machine).
 // onAsk(run) is called when a run gets a question for the user, whatever task is shown; onEnd(run)

@@ -328,8 +328,9 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     res.status(201).json({ run: remote.publicRun(run, true) });
   });
 
-  // A tm command on a machine, typed in the Machines dialog as "/restart": started there by its runner,
-  // in a process of its own (the command may restart the runner itself; see utils/tmcommand.js).
+  // A tm command on a machine, typed in the Machines dialog as "/restart", or "/exec "ls -la"" (a shell
+  // command, run there by `tm exec`): started there by its runner, in a process of its own (the
+  // command may restart the runner itself; see utils/tmcommand.js).
   app.post('/api/ai/machine/command', async (req, res) => {
     const body = req.body || {};
     const name = String(body.machine || '');

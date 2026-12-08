@@ -1169,7 +1169,7 @@ function createTaskView(screen, onBack) {
   return { open, close };
 }
 
-const USAGE = `Usage: tm [<folder> | config | run | push | pull | start | stop | restart | status | help]
+const USAGE = `Usage: tm [<folder> | config | run | push | pull | start | stop | restart | status | exec | help]
 
   tm              pick a work and a repository from taskmgr.json, then open its tasks
   tm <folder>     open that folder as a task list (e.g. tm . or tm ~/tasks)
@@ -1184,6 +1184,9 @@ const USAGE = `Usage: tm [<folder> | config | run | push | pull | start | stop |
   tm stop         stop both (stop.sh / stop.bat)
   tm restart      pull the latest code, install and rebuild, then stop and start both (restart.sh / restart.bat)
   tm status       show whether the web UI and taskmgrd run under pm2: state, pid, uptime, restarts, memory (exits with 1 when one is not online)
+  tm exec <command>
+                  run a shell command, anything the system has (e.g. tm exec "ls -la"), with its output, exiting as it does;
+                  typed as /exec "..." in the web UI's Machines dialog it runs on a machine, in the home folder there
   tm help         show this help (also -h, --help)
 
 To open a folder named like a command ("config", "run", "status", ...), prefix it: tm ./config
@@ -1329,6 +1332,27 @@ function showStatus() {
   process.exit(1);
 }
 
+// `tm exec <command>`: run a shell command, anything the system has, from where you are, with its
+// output, exiting as it does. The arguments after `exec` are joined with spaces and given to the
+// shell as one line (`tm exec "ls -la"`, or `tm exec ls -la`): the user's shell (SHELL) on Unix,
+// cmd.exe on Windows. It is also what `/exec "..."` in the web UI's Machines dialog runs on a machine,
+// in the home folder of its user (see utils/tmcommand.js).
+function execCommand(words) {
+  const line = words.join(' ').trim();
+  if (!line) {
+    console.error('Usage: tm exec <command>, e.g. tm exec "ls -la"');
+    process.exit(2);
+  }
+  const { spawnSync } = require('child_process');
+  const shell = process.platform === 'win32' ? true : process.env.SHELL || true;
+  const result = spawnSync(line, { stdio: 'inherit', shell });
+  if (result.error) {
+    console.error(`Cannot run it: ${result.error.code || result.error.message}`);
+    process.exit(1);
+  }
+  process.exit(result.status === null ? 1 : result.status);
+}
+
 function main() {
   const args = process.argv.slice(2);
   const command = args[0];
@@ -1359,6 +1383,10 @@ function main() {
   }
   if (command === 'status') {
     showStatus();
+    return;
+  }
+  if (command === 'exec') {
+    execCommand(args.slice(1));
     return;
   }
 

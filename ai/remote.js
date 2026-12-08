@@ -22,7 +22,7 @@ const crypto = require('crypto');
 
 const { PROMPT_FILE } = require('../utils/task');
 const { FREE_KEY, TITLE_MAX } = require('./session');
-const { TM_COMMANDS, tmCommandOf } = require('../utils/tmcommand');
+const { TM_COMMANDS, TM_COMMANDS_WITH_ARG, parseTmCommand, tmCommandOf } = require('../utils/tmcommand');
 const { createStore, recent } = require('./store');
 
 const ACK_MS = 15 * 1000;   // how long a machine has to acknowledge a command
@@ -33,7 +33,7 @@ const runs = new Map();        // id -> run: the machine's publicRun, items incl
 const machines = new Map();    // machine -> { send(command), close(), since, ai, port }: the connection of its runner
 const waiting = new Map();     // command id -> { machine, resolve, reject, timer }
 const listeners = new Set();   // (event, data) => void, the browsers following the runs
-const commands = new Map();    // id -> { id, machine, command, startedAt, text, done, code }: the tm commands given, and what they printed
+const commands = new Map();    // id -> { id, machine, command, arg, startedAt, text, done, code }: the tm commands given, and what they printed
 const COMMANDS_MAX = 50;             // how many tm commands are kept, the latest
 const COMMAND_TEXT_MAX = 512 * 1024; // what is kept of what one printed, its end
 
@@ -318,18 +318,19 @@ function forgetRecord(machine, task, folder) {
 const listCommands = () => [...commands.values()].map(c => ({ ...c }));
 
 // What the runner of `machine` tells of a tm command (see ai/runner.js): text it printed ({ id, text }),
-// how it ended ({ id, done, code }), or the command whole ({ id, command, startedAt, text, reset: true,
-// done, code }, on connecting; it may be one this server has not heard of, given before it restarted).
-// The browsers get it as a `command` event: { id, machine, command, startedAt, text, reset, done, code },
-// `text` what to add to what they have, or, with `reset`, all of it.
+// how it ended ({ id, done, code }), or the command whole ({ id, command, arg, startedAt, text, reset:
+// true, done, code }, on connecting; it may be one this server has not heard of, given before it
+// restarted). The browsers get it as a `command` event: { id, machine, command, arg, startedAt, text,
+// reset, done, code }, `text` what to add to what they have, or, with `reset`, all of it, and `arg`
+// the command's argument: the shell command of `tm exec`, '' for the others.
 function tmOutput(machine, data) {
   if (!data || typeof data.id !== 'string') return;
   let c = commands.get(data.id);
   if (c && c.machine !== machine) return;
   if (!c) {
-    const name = tmCommandOf(data.command);
-    if (!name) return;
-    c = { id: data.id, machine, command: name, startedAt: Number(data.startedAt) || Date.now(), text: '', done: false, code: null };
+    const parsed = tmCommandOf(data.command, data.arg);
+    if (!parsed) return;
+    c = { id: data.id, machine, command: parsed.name, arg: parsed.arg, startedAt: Number(data.startedAt) || Date.now(), text: '', done: false, code: null };
     keepCommand(c);
   }
   const text = typeof data.text === 'string' ? data.text : '';
@@ -339,7 +340,7 @@ function tmOutput(machine, data) {
     c.done = true;
     c.code = data.code === undefined ? null : data.code;
   }
-  emit('command', { id: c.id, machine, command: c.command, startedAt: c.startedAt, text, reset: !!data.reset, done: c.done, code: c.code });
+  emit('command', { id: c.id, machine, command: c.command, arg: c.arg || '', startedAt: c.startedAt, text, reset: !!data.reset, done: c.done, code: c.code });
 }
 
 function keepCommand(c) {
@@ -351,19 +352,27 @@ function keepCommand(c) {
   }
 }
 
-// Have `machine` run a tm command (`text`: "/restart" or "restart", one of TM_COMMANDS, no arguments)
-// in a process of its own (see utils/tmcommand.js). Resolves to the command as it is kept here
-// ({ id, machine, command, startedAt, text, done, code }) once the machine has started it: what it
-// prints and how it ends come as `command` events (see tmOutput; a machine whose tm is older sends
-// none), are in the machine's logs/command.log too, and a restart shows as its runner
-// connecting again.
+// Have `machine` run a tm command (`text`: "/restart" or "restart", one of TM_COMMANDS, no arguments
+// but for `/exec "ls -la"`, whose argument is the shell command to run there) in a process of its own
+// (see utils/tmcommand.js). Resolves to the command as it is kept here ({ id, machine, command, arg,
+// startedAt, text, done, code }) once the machine has started it: what it prints and how it ends
+// come as `command` events (see tmOutput; a machine whose tm is older sends none), are in the
+// machine's logs/command.log too, and a restart shows as its runner connecting again.
 async function tmCommand(machine, text) {
-  const name = tmCommandOf(text);
-  if (!name) throw httpError(400, `Not a tm command that can be run on a machine: ${String(text || '').trim() || '(empty)'}. One of: ${TM_COMMANDS.map(c => `/${c}`).join(', ')}.`);
-  const c = { id: newId(), machine, command: name, startedAt: Date.now(), text: '', done: false, code: null };
+  const parsed = parseTmCommand(text);
+  if (!parsed) {
+    const typed = String(text || '').trim();
+    const name = typed.replace(/^\//, '').split(/\s+/)[0].toLowerCase();
+    const why = TM_COMMANDS_WITH_ARG.includes(name) ? `/${name} needs a command to run: /${name} "ls -la".`
+      : TM_COMMANDS.includes(name) ? `/${name} takes no argument.`
+        : `One of: ${TM_COMMANDS.map(c => `/${c}`).join(', ')}.`;
+    throw httpError(400, `Not a tm command that can be run on a machine: ${typed || '(empty)'}. ${why}`);
+  }
+  const { name, arg } = parsed;
+  const c = { id: newId(), machine, command: name, arg, startedAt: Date.now(), text: '', done: false, code: null };
   keepCommand(c);
   try {
-    await command(machine, { type: 'tm', command: name, run: c.id });
+    await command(machine, { type: 'tm', command: name, arg, run: c.id });
   } catch (e) {
     commands.delete(c.id);
     throw e;

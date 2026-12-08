@@ -14,8 +14,10 @@ import Continue, { Given } from "../Continue";
 import styles from "./machines.module.css";
 
 const REFRESH_MS = 5000; // how often the machines are asked for while the dialog is open
-// The tm commands a machine can be given, typed as "/restart" (TM_COMMANDS in utils/tmcommand.js).
-const COMMANDS = ["restart", "start", "stop", "push", "pull", "status"];
+// The tm commands a machine can be given, typed as "/restart" (TM_COMMANDS in utils/tmcommand.js);
+// "/exec" takes a shell command after it, the one with an argument: `/exec "ls -la"`.
+const COMMANDS = ["restart", "start", "stop", "push", "pull", "status", "exec"];
+const WITH_ARG = ["exec"];
 const PICKED_KEY = "machines.picked"; // the names of the machines ticked, kept for the next time
 const SHOWN_MAX = 30; // how many commands the result area keeps, the latest
 // What a machine's sub items are: the latest RECENT_MAX things run on it, and every one of the last
@@ -51,9 +53,10 @@ function readPicked() {
 // prompt is emptied and stays as its placeholder (tab brings it back as text). A prompt that starts
 // with "/" is a tm command, not a prompt for Claude: "/restart" runs `tm restart` on every machine
 // ticked (POST /api/ai/machine/command; each machine starts it in a process of its own, so a restart
-// of the daemon that got the command goes through). While only "/" and the start of a name are
+// of the daemon that got the command goes through), and `/exec "ls -la"` runs that shell command
+// there, in the home folder of its user (`tm exec`). While only "/" and the start of a name are
 // typed, the commands that fit are listed under the first line (↑ / ↓ move, enter or tab takes one,
-// a click too).
+// a click too; "/exec" is taken with a space after it, for its command).
 //
 // On the left a tree: the machines that sync with this server (GET /api/ai/machines, asked again
 // every few seconds while open), each with its dot, a tick to run on it once its taskmgrd is
@@ -64,7 +67,7 @@ function readPicked() {
 // id, see useRuns: the prompts of this dialog, the runs on a task and those in a space, from the new
 // task dialog's Execute, each under the machine it is on, its `machine`), named `❯ <the task's title,
 // or the prompt's first line>`, and the tm commands (`commands`, by id, with what each printed so
-// far), named `$ tm restart`; of them, the ten latest and those of the last 48 hours. One still going has a mark at its right end, one that failed is red;
+// far), named `$ tm restart`, or, for /exec, `$ <the shell command's first line>`; of them, the ten latest and those of the last 48 hours. One still going has a mark at its right end, one that failed is red;
 // when it was run is at the right end of its row, and how it went is in its tip, after the work and
 // repository of a run that is in one. A machine that has runs but does not sync with this server
 // (the server itself, whose own tasks run on it) has a row too, after the others: its name only,
@@ -244,7 +247,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
       add({ kind: "run", key: r.id, machine: r.machine, at: r.startedAt, run: r });
     }
     for (const c of Object.values(commands || {})) {
-      add({ kind: "command", key: c.id, machine: c.machine, at: c.startedAt, command: `tm ${c.command}`, c });
+      add({ kind: "command", key: c.id, machine: c.machine, at: c.startedAt, command: c.arg ? c.arg.split("\n")[0] : `tm ${c.command}`, c });
     }
     for (const x of refused) add({ kind: "refused", ...x });
     const now = Date.now();
@@ -318,7 +321,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   const options = typed === null || menu.off ? [] : COMMANDS.filter((c) => c.startsWith(typed) && c !== typed);
   const optionIndex = Math.min(menu.index, options.length - 1);
   const take = (c) => {
-    setPrompt(`/${c}`);
+    setPrompt(`/${c}${WITH_ARG.includes(c) ? " " : ""}`);
     setMenu({ off: true, index: 0 });
     promptRef.current?.focus();
   };

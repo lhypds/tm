@@ -53,5 +53,8 @@ Shows whether the web UI and taskmgrd run under pm2, one row each, with their pm
 
 With `SYNC_SERVER` empty in `.env` only the web UI is listed. It exits with 1 when one of them is not online, so a script can test it, and then says what to run (`tm start`, or `pm2 logs <name>` for one that errored). Needs pm2 (`./setup.sh` installs it).  
 
+`tm exec <command>`  
+Runs a shell command, anything the system has, from where you are, with its output, and exits as it does: `tm exec "ls -la"`, `tm exec "cd ~/code && git status"`. What follows `exec` is joined with spaces and given to the shell as one line (the user's shell, `SHELL`, on macOS and Linux; `cmd.exe` on Windows), so quotes around the whole command keep it as typed. Without a command it says how it is used and exits with 2. The same command runs on another machine when typed as `/exec "..."` in the web UI's Machines dialog, in the home folder of that machine's user (see [Web UI.md](Web%20UI.md) and [taskmgrd.md](taskmgrd.md)).  
+
 `tm help` (or `tm -h`, `tm --help`)  
-Prints the commands above. To open a folder named like a command (`config`, `run`, `push`, `pull`, `start`, `stop`, `restart`, `status` or `help`), prefix it: `tm ./config`.  
+Prints the commands above. To open a folder named like a command (`config`, `run`, `push`, `pull`, `start`, `stop`, `restart`, `status`, `exec` or `help`), prefix it: `tm ./config`.  
