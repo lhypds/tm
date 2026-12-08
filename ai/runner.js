@@ -280,7 +280,7 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
           break;
         }
         case 'continue':
-          session.continueRun(String(cmd.run || ''), cmd.prompt, (Array.isArray(cmd.files) ? cmd.files : []).map(f => ({ name: String(f?.name || ''), data: Buffer.from(String(f?.data || ''), 'base64') })));
+          session.continueRun(String(cmd.run || ''), cmd.prompt, (Array.isArray(cmd.files) ? cmd.files : []).map(f => ({ name: String(f?.name || ''), data: Buffer.from(String(f?.data || ''), 'base64') })), afterOf(cmd.after));
           log(`runner: run ${cmd.run} gone on with`);
           break;
         case 'answer':

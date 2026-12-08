@@ -172,13 +172,14 @@ export default function useRuns({ onAsk, onEnd } = {}) {
     }
   }, []);
 
-  // Go on with a run that is over, `prompt` the next message of its conversation and `files` the
-  // Files given with it, sent first (see api.continueRun, api.uploadRunFile): whether it was taken.
-  const goOn = useCallback(async (run, prompt, files = []) => {
+  // Go on with a run that is over, `prompt` the next message of its conversation, `files` the Files
+  // given with it, sent first (see api.continueRun, api.uploadRunFile), and `after` what Claude does
+  // with its changes once this turn is done ("push", "pr" or null): whether it was taken.
+  const goOn = useCallback(async (run, prompt, files = [], after = null) => {
     try {
       const keys = [];
       for (const f of files) keys.push((await api.uploadRunFile(run.id, f)).key);
-      put((await api.continueRun(run.id, prompt, keys)).run);
+      put((await api.continueRun(run.id, prompt, keys, after)).run);
       return true;
     } catch (e) {
       failed(e);

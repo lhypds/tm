@@ -50,7 +50,7 @@ const path = require('path');
 
 const { TASK_FILE, PROMPT_FILE } = require('../utils/task');
 const { appendLog } = require('../utils/logfile');
-const { q, samePath, describeRun } = require('./task');
+const { q, samePath, describeRun, AFTER, afterOf } = require('./task');
 const record = require('./record');
 const { createStore, recent } = require('./store');
 
@@ -438,12 +438,15 @@ function runDir(run) {
 // Go on with a run that is over: `prompt` is the next message of its conversation, for Claude Code
 // started again on the run's session, and `files` ([{ name, data: Buffer }]) what was dropped with
 // it. The turn has a folder of its own in the run's (see runDir), with the prompt and the files as
-// they are; claude is told where the files are. The run is running again, as when it began. 409 while it still
+// they are; claude is told where the files are, then what to do with its changes once this turn's
+// work is done (`after`: "push", "pr" or null, see task.js AFTER; the run's own from here on). The
+// run is running again, as when it began. 409 while it still
 // goes, when it has no session (it failed before it had one), or while its task has another run going.
-function continueRun(id, prompt, files = []) {
+function continueRun(id, prompt, files = [], after = null) {
   const run = getRun(id);
   const given = (Array.isArray(files) ? files : []).filter(f => f && typeof f.name === 'string' && Buffer.isBuffer(f.data));
   const typed = String(prompt || '').trim();
+  after = afterOf(after);
   if (!typed && !given.length) throw httpError(400, 'Missing prompt.');
   if (run.status === 'running') throw httpError(409, 'This run is still going.');
   if (!run.sessionId) throw httpError(409, 'This run has no conversation to go on with.');
@@ -456,9 +459,14 @@ function continueRun(id, prompt, files = []) {
   } catch (e) {
     throw httpError(500, `Cannot make the folder of this turn: ${e.message}`);
   }
-  // what claude is given: what was typed, then where the files are
+  // what claude is given: what was typed, then where the files are, then what to do after
   const paths = turn.files.map(f => path.join(turn.dir, f));
-  const text = [typed, paths.length ? `Attached files (read them):\n${paths.map(p => `- ${p}`).join('\n')}` : ''].filter(Boolean).join('\n\n');
+  const text = [
+    typed,
+    paths.length ? `Attached files (read them):\n${paths.map(p => `- ${p}`).join('\n')}` : '',
+    AFTER[after] ? `## After\n${AFTER[after]}` : ''
+  ].filter(Boolean).join('\n\n');
+  run.after = after;
   run.status = 'running';
   run.endedAt = null;
   run.error = null;

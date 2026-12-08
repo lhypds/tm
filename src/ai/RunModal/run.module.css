@@ -116,13 +116,17 @@
   overflow-wrap: anywhere;
 }
 
+/* The transcript, scrolling under the head with the app's scrollbar at its right (ScrollArea):
+   `.list` is the area, `.listBody` what scrolls in it. */
 .list {
   flex: 1;
   min-height: 0;
+}
+
+.listBody {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  overflow-y: auto;
   padding: 8px;
   line-height: 1.5;
 }

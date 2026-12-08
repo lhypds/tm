@@ -80,8 +80,8 @@ function readPicked() {
 // what it prints as it prints it, as the terminal there does. Under a run's line, its transcript as
 // it grows, as the run dialog shows a task's: Claude's text, the tools it calls, and what it asks,
 // answered right there (onAnswer(run, body)). Under a run that is over (and has a session), a box to
-// go on with its conversation (see ../Continue; onContinue(run, text, files), resolving to whether it
-// was taken; `files` the Files dropped on the box): the run is running again, what was typed an item of its transcript. The side follows its end while it is scrolled to the
+// go on with its conversation (see ../Continue; onContinue(run, text, files, after), resolving to whether it
+// was taken; `files` the Files dropped on the box, `after` what its checkboxes say Claude does with the changes): the run is running again, what was typed an item of its transcript. The side follows its end while it is scrolled to the
 // end, and has the app's own scrollbar at its right edge (ScrollArea, always there). What was just run shows: on the machine picked when it is one of those run on, else on the
 // first of them. A machine that refuses a command says so in a sub item of its own; one whose tm is
 // older sends no output, and its command stays "running".
@@ -549,9 +549,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                       )}
                       {shown.kind === "run" && !isGoing(shown.run) && shown.run.sessionId && onContinue && (
                         <Continue
-                          onSend={(text, files) => {
+                          after={shown.run.after || null}
+                          onSend={(text, files, after) => {
                             stick.current = true; // what comes of it is followed
-                            return onContinue(shown.run, text, files);
+                            return onContinue(shown.run, text, files, after);
                           }}
                         />
                       )}

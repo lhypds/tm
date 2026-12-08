@@ -283,12 +283,13 @@ async function answerRun(id, pendingId, body) {
 
 // Go on with a run that is over, on its machine (see session.continueRun): `prompt` is the next
 // message of its conversation, `files` ([{ name, data: Buffer }]) what was dropped with it, which
-// go to the machine in the command (base64), to be written into the turn's folder there.
-async function continueRun(id, prompt, files = []) {
+// go to the machine in the command (base64), to be written into the turn's folder there, and `after`
+// what Claude does with its changes once done ("push", "pr" or null).
+async function continueRun(id, prompt, files = [], after = null) {
   const run = getRun(id);
   if (run.status === 'running' || run.status === 'queued') throw httpError(409, 'This run is still going.');
   const sent = files.map(f => ({ name: f.name, data: f.data.toString('base64') }));
-  await command(run.machine, { type: 'continue', run: id, prompt: String(prompt || ''), files: sent }, CONTINUE_MS);
+  await command(run.machine, { type: 'continue', run: id, prompt: String(prompt || ''), files: sent, after }, CONTINUE_MS);
   return runs.get(id) || run;
 }
 

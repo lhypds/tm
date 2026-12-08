@@ -64,9 +64,10 @@ export const runMachineCommand = (machine, command) => request("/api/ai/machine/
 export const answerRun = (id, pending, body) => request(`/api/ai/runs/${encodeURIComponent(id)}/answer`, json("POST", { pending, ...body }));
 
 // Go on with a run that is over: `prompt` is the next message of its conversation, `files` the keys
-// of the files given with it (see uploadRunFile). { run } (409 while it still goes, or when its
-// machine is not connected).
-export const continueRun = (id, prompt, files = []) => request(`/api/ai/runs/${encodeURIComponent(id)}/continue`, json("POST", { prompt, files }));
+// of the files given with it (see uploadRunFile), `after` what Claude does with its changes once this
+// turn is done ("push", "pr" or null). { run } (409 while it still goes, or when its machine is not
+// connected).
+export const continueRun = (id, prompt, files = [], after = null) => request(`/api/ai/runs/${encodeURIComponent(id)}/continue`, json("POST", { prompt, files, after }));
 
 // Send a File to give with the next message of that run: { key, name, size }, `key` naming it to
 // continueRun. The server holds it until then; it is written into the turn's folder on the run's machine.

@@ -21,8 +21,28 @@
   height: 68px;
 }
 
+/* Under the box, on one line: the two checkboxes saying what Claude does with its changes after this
+   turn, and at their right the files given with the message. */
+.under {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px 16px;
+  min-width: 0;
+}
+
+.after {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12px;
+  color: var(--fg);
+}
+
 /* The files given with a prompt or a message, by name under its box (see Given). */
 .given {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;

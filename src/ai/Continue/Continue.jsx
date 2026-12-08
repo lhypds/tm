@@ -1,28 +1,35 @@
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
-import { TextArea } from "@ui";
+import { useEffect, useState } from "react";
+import { Checkbox, TextArea } from "@ui";
 import { XIcon } from "@components/icons";
 import styles from "./continue.module.css";
 
 // Under a run that is over, in the run dialog and in the Machine runs dialog's right side: a box to go
 // on with its conversation, as tall as the Machine runs dialog's prompt. Enter sends what is typed
 // (⌘ / ctrl + enter, or shift + enter, makes a new line) as the run's next message, with the files
-// given with it: files and images dropped on the box, or pasted into it, are listed under it by name,
-// each with a cross that takes it back (onSend(text, files), resolving to whether it was taken: the box
-// and the list are emptied then). The files go into the folder of that turn, in the run's own (see
-// ai/session.js continueRun), and Claude is told to read them. Files alone can be sent, with nothing
-// typed.
-export default function Continue({ onSend }) {
+// given with it: files and images dropped on the box, or pasted into it, are listed by name under the
+// box, each with a cross that takes it back. Under the box too, at the left of that list, two
+// checkboxes, what Claude does with its changes once this turn's work is done, as the new task
+// dialog has under its prompt: "Commit & push" and "Create PR", one or the other or neither, ticked
+// as the run was told (`after`: "push", "pr" or null; onSend(text, files, after), resolving to
+// whether it was taken: the box and the list are emptied then, the ticks stay). The files go into the
+// folder of that turn, in the run's own (see ai/session.js continueRun), and Claude is told to read
+// them. Files alone can be sent, with nothing typed.
+export default function Continue({ after: given = null, onSend }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [files, setFiles] = useState([]); // the Files to give with the message
+  const [after, setAfter] = useState(given);
   const [over, setOver] = useState(false); // a file is being dragged over the box
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setAfter(given);
+  }, [given]);
   const send = async () => {
     if (busy || (!text.trim() && !files.length)) return;
     setBusy(true);
     try {
-      if (await onSend(text, files)) {
+      if (await onSend(text, files, after)) {
         setText("");
         setFiles([]);
       }
@@ -78,7 +85,18 @@ export default function Continue({ onSend }) {
           }
         }}
       />
-      <Given files={files} busy={busy} onRemove={(i) => setFiles((old) => old.filter((_, k) => k !== i))} />
+      {/* under the box: what to do after, and at its right the files given */}
+      <div className={styles.under}>
+        <div className={styles.after}>
+          <Checkbox checked={after === "push"} disabled={busy} onChange={(on) => setAfter(on ? "push" : null)}>
+            {t("ai.afterPush")}
+          </Checkbox>
+          <Checkbox checked={after === "pr"} disabled={busy} onChange={(on) => setAfter(on ? "pr" : null)}>
+            {t("ai.afterPr")}
+          </Checkbox>
+        </div>
+        <Given files={files} busy={busy} onRemove={(i) => setFiles((old) => old.filter((_, k) => k !== i))} />
+      </div>
     </div>
   );
 }

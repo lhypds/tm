@@ -1,11 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
-import { Modal } from "@ui";
+import { Modal, ScrollArea } from "@ui";
 import FilePreviewModal from "@components/FilePreviewModal";
 import { PlayIcon, StopIcon } from "@components/icons";
 import { formatDateTime } from "@utils/task";
 import * as api from "../api";
 import { duration } from "../duration";
+import { isGoing } from "../useRuns";
 import Continue from "../Continue";
 import styles from "./run.module.css";
 
@@ -14,7 +15,9 @@ import styles from "./run.module.css";
 // the run is being started; see useRuns) as it goes. With `folder`, it shows instead that record of
 // the task's past runs (`saved`, the records as useTaskFiles lists them), picked from the list under
 // the prompt, whatever run is going: read here, transcript and all, through api.getSavedRun, and shown
-// with when it was. The header says "Claude: <task>" with the run's state (starting, running, waiting
+// with when it was; while the server still has the record's run (`runs`, every run it has by id, see
+// useRuns: those of the last two days), that run is shown in the record's place, live, so it can be
+// gone on with. The header says "Claude: <task>" with the run's state (starting, running, waiting
 // for an answer, done...) at its right end, followed by the machine the run is on when it is another
 // (`run.machine`: a task pushed from there runs there, and is queued until that machine starts it),
 // and carries, at its left as the preview's buttons, the stop button while the run goes (onStop(run)),
@@ -27,18 +30,21 @@ import styles from "./run.module.css";
 // them the transcript,
 // followed as it grows: Claude's text, the tools it calls (a click shows the output), and what it asks,
 // answered right there: a permission, with allow / deny, or a question, with its options and a line
-// for an answer of one's own (onAnswer(run, body), body { decision } or { answers }). Under the
-// transcript of the run going, once it is over (and has a session; not under a record, whose run the
-// server no longer has), a box to go on with its conversation, as the Machine runs dialog has (see
-// ../Continue; onContinue(run, text, files), resolving to whether it was taken; `files` the Files
-// dropped on the box): the run is running again, what was typed an item of its transcript. Closing the
+// for an answer of one's own (onAnswer(run, body), body { decision } or { answers }). The transcript
+// has the app's own scrollbar at its right edge (ScrollArea, always there), as the Machine runs
+// dialog's right side has. Under the
+// transcript of a run the server has, once it is over (and has a session; not under a record whose
+// run is gone), a box to go on with its conversation, as the Machine runs dialog has (see
+// ../Continue; onContinue(run, text, files, after), resolving to whether it was taken; `files` the
+// Files dropped on the box, `after` what its checkboxes say Claude does with the changes): the run is
+// running again, what was typed an item of its transcript. Closing the
 // dialog (esc, ×, onClose) leaves the run going. Under the transcript, "Prompts": the task.txt and
 // prompt.txt Claude was given, a click previewing one (onPreview(file); shown while `file` is set,
 // onPreview(null) closes it) as they were: for a record, the copies kept in it; for the run going,
 // the texts it was given (`run.files`), whatever became of the files since. They are handed up as
 // listed (onPrompts(files)), for j / k to walk; `selectedPrompt` is the rel of the one the keyboard
 // is on, shaded as a chosen file is.
-export default function RunModal({ task, run, saved, folder, file, selectedPrompt, onPrompts, onPreview, onClose, onStop, onAnswer, onContinue }) {
+export default function RunModal({ task, run, runs, saved, folder, file, selectedPrompt, onPrompts, onPreview, onClose, onStop, onAnswer, onContinue }) {
   const { t } = useTranslation();
 
   // The record to show: the one picked, while the task still has it. Read when it changes.
@@ -59,7 +65,10 @@ export default function RunModal({ task, run, saved, folder, file, selectedPromp
     };
   }, [task?.key, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shown = wanted ? record : run;
+  // The run the dialog is about, as the server has it: the task's run, or the record's while it is
+  // still kept (the record itself otherwise). What it shows is that, live.
+  const live = wanted ? (record && runs?.[record.id]) || null : run;
+  const shown = wanted ? live || record : run;
   const queued = shown?.status === "queued";
   const running = shown?.status === "running" || queued;
   const state = !shown
@@ -114,7 +123,7 @@ export default function RunModal({ task, run, saved, folder, file, selectedPromp
   );
   const actions = (
     <div className={styles.headerButtons}>
-      {running ? button(t("ai.stop"), <StopIcon />, () => onStop(run)) : button(t("ai.run"), <PlayIcon />, () => {}, true)}
+      {running ? button(t("ai.stop"), <StopIcon />, () => onStop(live)) : button(t("ai.run"), <PlayIcon />, () => {}, true)}
     </div>
   );
   const stateTag = (
@@ -152,7 +161,14 @@ export default function RunModal({ task, run, saved, folder, file, selectedPromp
                 )}
               </div>
             )}
-            <Transcript run={shown} loading={!!wanted && !record} onAnswer={(body) => onAnswer(run, body)} continued={!wanted && !!run && !running && !!run.sessionId && !!onContinue} onContinue={(text, files) => onContinue(run, text, files)} />
+            <Transcript
+              run={shown}
+              loading={!!wanted && !record}
+              onAnswer={(body) => onAnswer(live, body)}
+              continued={!!live && !isGoing(live) && !!live.sessionId && !!onContinue}
+              after={live?.after || null}
+              onContinue={(text, files, after) => onContinue(live, text, files, after)}
+            />
           </div>
           {prompts.length > 0 && (
             <div className={styles.prompts}>
@@ -200,10 +216,11 @@ export function RunItems({ run, loading = false, onAnswer }) {
   );
 }
 
-// The transcript, scrolled to its end as it grows until it is scrolled up, and under it, with
-// `continued`, the box to go on with the run (onContinue(text, files), see ../Continue): what is
-// sent is followed. `loading`: a record is being read, nothing to say yet.
-function Transcript({ run, loading, onAnswer, continued = false, onContinue }) {
+// The transcript, with the app's scrollbar at its right, scrolled to its end as it grows until it is
+// scrolled up, and under it, with `continued`, the box to go on with the run (onContinue(text, files,
+// after), see ../Continue; `after` what the run was told, the box's checkboxes to begin with): what
+// is sent is followed. `loading`: a record is being read, nothing to say yet.
+function Transcript({ run, loading, onAnswer, continued = false, after = null, onContinue }) {
   const listRef = useRef(null);
   const follow = useRef(true);
   const items = run?.items;
@@ -212,9 +229,11 @@ function Transcript({ run, loading, onAnswer, continued = false, onContinue }) {
     if (el && follow.current) el.scrollTop = el.scrollHeight;
   }, [items, continued]);
   return (
-    <div
-      className={styles.list}
+    <ScrollArea
       ref={listRef}
+      always
+      className={styles.list}
+      contentClassName={styles.listBody}
       onScroll={(e) => {
         const el = e.currentTarget;
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
@@ -223,13 +242,14 @@ function Transcript({ run, loading, onAnswer, continued = false, onContinue }) {
       <RunItems run={run} loading={loading} onAnswer={onAnswer} />
       {continued && (
         <Continue
-          onSend={(text, files) => {
+          after={after}
+          onSend={(text, files, chosen) => {
             follow.current = true;
-            return onContinue(text, files);
+            return onContinue(text, files, chosen);
           }}
         />
       )}
-    </div>
+    </ScrollArea>
   );
 }
 

@@ -2805,6 +2805,7 @@ export default function Home({ all = false }) {
       <RunModal
         task={runTask}
         run={starting || pickRun ? null : ai.runFor(runTask)}
+        runs={ai.runs}
         saved={savedRuns}
         folder={runFolder}
         file={runFile}

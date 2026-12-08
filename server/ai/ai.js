@@ -37,10 +37,11 @@
 //   POST   /api/ai/runs/:id/stop     stop the run; { run }
 //   POST   /api/ai/runs/:id/file     ?name=<file name>, the raw file as the body: a file to give with the next
 //                                    message of that run; { key, name, size }. Held here until the message comes
-//   POST   /api/ai/runs/:id/continue { prompt, files? }: go on with a run that is over, `prompt` the next message
+//   POST   /api/ai/runs/:id/continue { prompt, files?, after? }: go on with a run that is over, `prompt` the next message
 //                                    of its conversation (Claude Code is started again on its session), `files`
 //                                    the keys of the files given with it (see above), which are written into
-//                                    the turn's folder on the run's machine; { run }
+//                                    the turn's folder on the run's machine, `after` ("push", "pr" or null) what
+//                                    Claude is told to do with its changes once this turn is done; { run }
 //   GET    /api/ai/saved/:folder     ?work&repository&rel: a run's record in the task folder (see ai/record.js); { run }
 //   DELETE /api/ai/saved/:folder     ?work&repository&rel: remove that record; { ok: true }
 //
@@ -351,8 +352,9 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt : '';
     const keys = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
     const files = held(keys, id);
+    const after = afterOf(req.body?.after);
     if (!prompt.trim() && !files.length) throw httpError(400, 'Missing prompt.');
-    const run = remote.has(id) ? remote.publicRun(await remote.continueRun(id, prompt, files)) : session.publicRun(session.continueRun(id, prompt, files));
+    const run = remote.has(id) ? remote.publicRun(await remote.continueRun(id, prompt, files, after)) : session.publicRun(session.continueRun(id, prompt, files, after));
     letGo(keys);
     res.json({ run });
   });
