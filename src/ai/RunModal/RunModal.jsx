@@ -6,6 +6,7 @@ import { PlayIcon, StopIcon } from "@components/icons";
 import { formatDateTime } from "@utils/task";
 import * as api from "../api";
 import { duration } from "../duration";
+import Continue from "../Continue";
 import styles from "./run.module.css";
 
 // The run of Claude Code on a task, in a dialog sized as the task preview's: opened by the run button
@@ -26,14 +27,18 @@ import styles from "./run.module.css";
 // them the transcript,
 // followed as it grows: Claude's text, the tools it calls (a click shows the output), and what it asks,
 // answered right there: a permission, with allow / deny, or a question, with its options and a line
-// for an answer of one's own (onAnswer(run, body), body { decision } or { answers }). Closing the
+// for an answer of one's own (onAnswer(run, body), body { decision } or { answers }). Under the
+// transcript of the run going, once it is over (and has a session; not under a record, whose run the
+// server no longer has), a box to go on with its conversation, as the Machine runs dialog has (see
+// ../Continue; onContinue(run, text, files), resolving to whether it was taken; `files` the Files
+// dropped on the box): the run is running again, what was typed an item of its transcript. Closing the
 // dialog (esc, ×, onClose) leaves the run going. Under the transcript, "Prompts": the task.txt and
 // prompt.txt Claude was given, a click previewing one (onPreview(file); shown while `file` is set,
 // onPreview(null) closes it) as they were: for a record, the copies kept in it; for the run going,
 // the texts it was given (`run.files`), whatever became of the files since. They are handed up as
 // listed (onPrompts(files)), for j / k to walk; `selectedPrompt` is the rel of the one the keyboard
 // is on, shaded as a chosen file is.
-export default function RunModal({ task, run, saved, folder, file, selectedPrompt, onPrompts, onPreview, onClose, onStop, onAnswer }) {
+export default function RunModal({ task, run, saved, folder, file, selectedPrompt, onPrompts, onPreview, onClose, onStop, onAnswer, onContinue }) {
   const { t } = useTranslation();
 
   // The record to show: the one picked, while the task still has it. Read when it changes.
@@ -147,7 +152,7 @@ export default function RunModal({ task, run, saved, folder, file, selectedPromp
                 )}
               </div>
             )}
-            <Transcript run={shown} loading={!!wanted && !record} onAnswer={(body) => onAnswer(run, body)} />
+            <Transcript run={shown} loading={!!wanted && !record} onAnswer={(body) => onAnswer(run, body)} continued={!wanted && !!run && !running && !!run.sessionId && !!onContinue} onContinue={(text, files) => onContinue(run, text, files)} />
           </div>
           {prompts.length > 0 && (
             <div className={styles.prompts}>
@@ -195,16 +200,17 @@ export function RunItems({ run, loading = false, onAnswer }) {
   );
 }
 
-// The transcript, scrolled to its end as it grows until it is scrolled up.
-// `loading`: a record is being read, nothing to say yet.
-function Transcript({ run, loading, onAnswer }) {
+// The transcript, scrolled to its end as it grows until it is scrolled up, and under it, with
+// `continued`, the box to go on with the run (onContinue(text, files), see ../Continue): what is
+// sent is followed. `loading`: a record is being read, nothing to say yet.
+function Transcript({ run, loading, onAnswer, continued = false, onContinue }) {
   const listRef = useRef(null);
   const follow = useRef(true);
   const items = run?.items;
   useEffect(() => {
     const el = listRef.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
-  }, [items]);
+  }, [items, continued]);
   return (
     <div
       className={styles.list}
@@ -215,6 +221,14 @@ function Transcript({ run, loading, onAnswer }) {
       }}
     >
       <RunItems run={run} loading={loading} onAnswer={onAnswer} />
+      {continued && (
+        <Continue
+          onSend={(text, files) => {
+            follow.current = true;
+            return onContinue(text, files);
+          }}
+        />
+      )}
     </div>
   );
 }

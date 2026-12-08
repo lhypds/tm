@@ -330,69 +330,11 @@
   line-height: 1.5;
 }
 
-/* Under a run that is over: the box to go on with its conversation, as tall as the prompt at the
-   top, and under it the files given with the message. A file dragged over it is outlined. */
-.continueWrap {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  margin-top: 8px;
-}
-
-/* While files are dragged over a box: a dashed grey line just inside its text, as in the task dialog. */
-.promptWrap[data-over="true"] .prompt,
-.continueWrap[data-over="true"] .continue {
+/* While files are dragged over the prompt: a dashed grey line just inside its text, as in the task
+   dialog (the box to go on with a run, under it, has its own: see ../Continue). */
+.promptWrap[data-over="true"] .prompt {
   outline: var(--line) dashed var(--muted);
   outline-offset: -5px;
-}
-
-.continue {
-  height: 68px;
-}
-
-.given {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  font-size: 12px;
-}
-
-.givenFile {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.givenName {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.givenRemove {
-  flex: none;
-  display: inline-flex;
-  padding: 2px;
-  border: none;
-  background: none;
-  color: var(--muted);
-}
-
-.givenRemove:hover {
-  color: var(--err);
-}
-
-.givenRemove svg {
-  width: 10px;
-  height: 10px;
 }
 
 /* What it printed, as it was: a line wider than the area (pm2's table) is not folded, the text

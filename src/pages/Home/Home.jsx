@@ -2817,6 +2817,7 @@ export default function Home({ all = false }) {
         onClose={closeRun}
         onStop={ai.stop}
         onAnswer={ai.answer}
+        onContinue={ai.goOn}
       />
 
       {/* which machine a task runs on, asked by the run button when two sync its folder */}

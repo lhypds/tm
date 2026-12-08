@@ -1,0 +1,66 @@
+/* Under a run that is over (see Continue): the box to go on with its conversation, as tall as the
+   Machine runs dialog's prompt, and under it the files given with the message. A file dragged over
+   it is outlined. */
+.continueWrap {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin-top: 8px;
+}
+
+/* While files are dragged over the box: a dashed grey line just inside its text, as in the task dialog. */
+.continueWrap[data-over="true"] .continue {
+  outline: var(--line) dashed var(--muted);
+  outline-offset: -5px;
+}
+
+/* Three rows: 3 x 18px lines, 12px padding, 2px border. */
+.continue {
+  height: 68px;
+}
+
+/* The files given with a prompt or a message, by name under its box (see Given). */
+.given {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+.givenFile {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.givenName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.givenRemove {
+  flex: none;
+  display: inline-flex;
+  padding: 2px;
+  border: none;
+  background: none;
+  color: var(--muted);
+}
+
+.givenRemove:hover {
+  color: var(--err);
+}
+
+.givenRemove svg {
+  width: 10px;
+  height: 10px;
+}
