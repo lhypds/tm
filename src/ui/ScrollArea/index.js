@@ -1,1 +1,1 @@
-export { default } from "./ScrollArea";
+export { default, scrollWith } from "./ScrollArea";

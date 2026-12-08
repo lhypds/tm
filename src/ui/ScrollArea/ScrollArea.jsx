@@ -15,11 +15,35 @@ import styles from "./scrollarea.module.css";
 //   className         for the outside: size, place, frame.
 //   contentClassName  for the element that scrolls: padding, and how what is in it is laid out.
 //
-// Anything else, and the ref, goes to the element that scrolls (its onScroll is called too).
+// Anything else, and the ref, goes to the element that scrolls (its onScroll is called too). A wheel
+// turned anywhere over the area scrolls it, over the bar and over a text box in it too (see
+// scrollWith, which a head beside the area can use the same way).
 
 // The current position is never drawn shorter than this, however much there is to scroll, so it can
 // still be seen and caught.
 const MIN_THUMB = 20;
+
+// A wheel turned over `view`'s area, or over something beside it (a head, a bar), scrolls `view`
+// wherever the browser would not: the app lets no scroll chain to a parent (global.css, so that
+// nothing bounces), which also stops a wheel dead over anything that scrolls by itself but has
+// nothing to scroll just then (a text box, a tool's output, the end of either). `e` is the wheel
+// event, taken on the element the area is in (its currentTarget). Left to the browser when the wheel
+// is over something that scrolls by itself and still can, or over the view's own content with
+// nothing of that kind in between (the browser scrolls the view then).
+export function scrollWith(view, e) {
+  if (!view) return;
+  const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * view.clientHeight : e.deltaY;
+  if (!dy) return;
+  for (let el = e.target; el && el !== e.currentTarget; el = el.parentElement) {
+    if (el === view) return;
+    const overflow = getComputedStyle(el).overflowY;
+    if (overflow !== "auto" && overflow !== "scroll") continue;
+    const room = el.scrollHeight > el.clientHeight + 1 && (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    if (room) return;
+    break; // it would take the wheel and do nothing with it
+  }
+  view.scrollTop += dy;
+}
 
 export default forwardRef(function ScrollArea({ as: Tag = "div", always = false, invert = false, className, contentClassName, children, onScroll, ...rest }, forwardedRef) {
   const rootRef = useRef(null);
@@ -97,7 +121,7 @@ export default forwardRef(function ScrollArea({ as: Tag = "div", always = false,
   const classes = [styles.area, always && styles.always, invert && styles.invert, className].filter(Boolean).join(" ");
 
   return (
-    <div ref={rootRef} className={classes} data-overflows="false">
+    <div ref={rootRef} className={classes} data-overflows="false" onWheel={(e) => scrollWith(viewRef.current, e)}>
       <Tag
         ref={setViewRef}
         className={[styles.view, contentClassName].filter(Boolean).join(" ")}

@@ -136,16 +136,64 @@
   word-break: break-word;
 }
 
-/* What the user typed to go on with the run, and under it the names of the files given with it. */
+/* What was given to Claude (see UserItem): the line, in bold, a click on which shows the whole text
+   under it in grey; under the line the names of the files given with it. */
 .user {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.userHead {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-weight: 600;
+  line-height: inherit;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: pointer;
+}
+
+.userHead:disabled {
+  cursor: default;
+}
+
+/* A message that waits for the turn going to end, or was dropped: the whole line greyed. */
+.user[data-waiting="true"] .userHead {
+  color: var(--muted);
+}
+
+.userNote {
+  font-weight: normal;
+}
+
+.userFiles {
+  color: var(--muted);
+}
+
+.userInput {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--bg-alt);
+  color: var(--muted);
+  font: inherit;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.userFiles {
-  font-weight: normal;
-  color: var(--muted);
+/* At the bottom of the box, under the transcript, staying as it scrolls: the box to go on with the
+   run (see ../Continue), parted from the transcript by a soft line. */
+.foot {
+  flex: none;
+  padding: 8px;
+  border-top: var(--line) solid var(--soft-line);
 }
 
 /* What Claude is at, under the transcript (see Working): the glyph turns in a box of its own, so the

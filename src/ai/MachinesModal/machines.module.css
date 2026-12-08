@@ -291,8 +291,40 @@
 
 .entryCommand {
   min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-weight: 600;
+  line-height: inherit;
+  text-align: left;
   word-break: break-word;
+}
+
+/* A run's line: a click shows the prompt it was given under the line, in grey. */
+.entryCommand[data-link="true"] {
+  cursor: pointer;
+}
+
+.entryInput {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--bg-alt);
+  color: var(--muted);
+  font: inherit;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* At the bottom of the right side, under the transcript, staying as it scrolls: the box to go on
+   with the run (see ../Continue), parted from the transcript by a soft line. */
+.foot {
+  flex: none;
+  padding: 8px 12px 10px;
+  border-top: var(--line) solid var(--soft-line);
 }
 
 /* How it goes, on one line at the right end; what went wrong may be long, and folds. */

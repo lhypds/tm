@@ -1,13 +1,12 @@
-/* Under a run that is over (see Continue): the box to go on with its conversation, as tall as the
+/* Under a run's transcript (see Continue): the box to go on with its conversation, as tall as the
    Machine runs dialog's prompt, and under it the files given with the message. A file dragged over
-   it is outlined. */
+   it is outlined. Whatever it is in keeps it apart from the transcript. */
 .continueWrap {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  margin-top: 8px;
 }
 
 /* While files are dragged over the box: a dashed grey line just inside its text, as in the task dialog. */

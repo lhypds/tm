@@ -287,7 +287,7 @@ async function answerRun(id, pendingId, body) {
 // what Claude does with its changes once done ("push", "pr" or null).
 async function continueRun(id, prompt, files = [], after = null) {
   const run = getRun(id);
-  if (run.status === 'running' || run.status === 'queued') throw httpError(409, 'This run is still going.');
+  if (run.status === 'queued') throw httpError(409, 'This run has not started yet.'); // running: the machine keeps the message for the next turn
   const sent = files.map(f => ({ name: f.name, data: f.data.toString('base64') }));
   await command(run.machine, { type: 'continue', run: id, prompt: String(prompt || ''), files: sent, after }, CONTINUE_MS);
   return runs.get(id) || run;

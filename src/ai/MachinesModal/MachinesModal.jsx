@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, TextArea, Checkbox, ScrollArea, showToast } from "@ui";
+import { Modal, TextArea, Checkbox, ScrollArea, scrollWith, showToast } from "@ui";
 import MachineDot from "@components/MachineDot";
 import ConfirmModal from "@components/ConfirmModal";
 import { StopIcon, XIcon } from "@components/icons";
@@ -76,13 +76,17 @@ function readPicked() {
 // until clicked, then whole, on as many lines as it takes; a machine that takes the / commands only
 // says that instead). Then one thing run on it, never several: the sub item clicked, or, after a
 // click on the machine's own row and to begin with, the last one run. Its line says when and what, with how it
-// goes at its right end; a run going has a stop button there (onStop(run)). Under a command's line,
+// goes at its right end; a run going has a stop button there (onStop(run)); a click on a run's line
+// shows under it, in grey, the whole prompt Claude was given (the run's `input`), a click again hides
+// it. Under a command's line,
 // what it prints as it prints it, as the terminal there does. Under a run's line, its transcript as
 // it grows, as the run dialog shows a task's: Claude's text, the tools it calls, and what it asks,
-// answered right there (onAnswer(run, body)). Under a run that is over (and has a session), a box to
+// answered right there (onAnswer(run, body)). At the bottom of the side, under the transcript and
+// staying there as it scrolls, for a run going or over with a session, a box to
 // go on with its conversation (see ../Continue; onContinue(run, text, files, after), resolving to whether it
-// was taken; `files` the Files dropped on the box, `after` what its checkboxes say Claude does with the changes): the run is running again, what was typed an item of its transcript. The side follows its end while it is scrolled to the
-// end, and has the app's own scrollbar at its right edge (ScrollArea, always there). What was just run shows: on the machine picked when it is one of those run on, else on the
+// was taken; `files` the Files dropped on the box, `after` what its checkboxes say Claude does with the changes): the run is running again, what was typed an item of its transcript (sent while the run still goes, the message waits, its item saying so, and is the next turn once this one is done). The side follows its end while it is scrolled to the
+// end, has the app's own scrollbar at its right edge (ScrollArea, always there), and a wheel turned
+// anywhere over it scrolls it. What was just run shows: on the machine picked when it is one of those run on, else on the
 // first of them. A machine that refuses a command says so in a sub item of its own; one whose tm is
 // older sends no output, and its command stays "running".
 //
@@ -118,6 +122,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   const [selected, setSelected] = useState(null);
   const [refused, setRefused] = useState([]); // the commands a machine refused: { key, machine, command, at, error }
   const [fullCommand, setFullCommand] = useState(false); // the command line beside the machine's name is shown whole (a click on it)
+  const [inputOpen, setInputOpen] = useState(false); // the prompt the run shown was given is shown under its line (a click on it)
   const outRef = useRef(null);
   const stick = useRef(true); // the result area is at its end, and follows it
 
@@ -273,6 +278,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   const show = (machine, key) => {
     stick.current = true;
     setSelected({ machine, key });
+    setInputOpen(false);
   };
   // What a machine's row says at its right end: that it waits for an answer, or that something goes.
   const busyOf = (name) => {
@@ -488,7 +494,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
 
               <div className={styles.right}>
                 {sel && (
-                  <div className={styles.rightHead}>
+                  <div className={styles.rightHead} onWheel={(e) => scrollWith(outRef.current, e)}>
                     <span className={styles.rightName} title={shownCwd || sel.name}>
                       {shownCwd || sel.name}
                     </span>
@@ -525,7 +531,23 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                     <div key={shown.key} className={styles.entry}>
                       <div className={styles.entryHead}>
                         <span className={styles.entryWhen}>{formatDateTime(shown.at)}</span>
-                        <span className={styles.entryCommand}>{about(shown).label}</span>
+                        {shown.kind === "run" && shown.run.input ? (
+                          <button
+                            type="button"
+                            className={styles.entryCommand}
+                            data-link="true"
+                            tabIndex={-1}
+                            title={t(inputOpen ? "ai.hideInput" : "ai.showInput")}
+                            onClick={(e) => {
+                              e.currentTarget.blur();
+                              setInputOpen((v) => !v);
+                            }}
+                          >
+                            {about(shown).label}
+                          </button>
+                        ) : (
+                          <span className={styles.entryCommand}>{about(shown).label}</span>
+                        )}
                         <span className={styles.entryState} data-tone={about(shown).tone} title={shown.run?.error || ""}>
                           {about(shown).text}
                         </span>
@@ -542,24 +564,27 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                           </button>
                         )}
                       </div>
+                      {shown.kind === "run" && inputOpen && shown.run.input && <pre className={styles.entryInput}>{shown.run.input}</pre>}
                       {shown.kind === "run" && (
                         <div className={styles.runBody}>
                           <RunItems run={shown.run} onAnswer={(body) => onAnswer(shown.run, body)} />
                         </div>
                       )}
-                      {shown.kind === "run" && !isGoing(shown.run) && shown.run.sessionId && onContinue && (
-                        <Continue
-                          after={shown.run.after || null}
-                          onSend={(text, files, after) => {
-                            stick.current = true; // what comes of it is followed
-                            return onContinue(shown.run, text, files, after);
-                          }}
-                        />
-                      )}
                       {shown.kind === "command" && shown.c.text && <pre className={styles.entryText}>{plain(shown.c.text)}</pre>}
                     </div>
                   )}
                 </ScrollArea>
+                {shown?.kind === "run" && onContinue && (isGoing(shown.run) || shown.run.sessionId) && (
+                  <div className={styles.foot}>
+                    <Continue
+                      after={shown.run.after || null}
+                      onSend={(text, files, after) => {
+                        stick.current = true; // what comes of it is followed
+                        return onContinue(shown.run, text, files, after);
+                      }}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -397,6 +397,7 @@ function end(run, status, error = null) {
   }
   emit('run', publicRun(run));
   if (run.done) run.done();
+  nextTurn(run, status);
 }
 
 // Starts Claude Code for the SDK, as the SDK would itself (its spawnClaudeCodeProcess option): with
@@ -440,18 +441,22 @@ function runDir(run) {
 // it. The turn has a folder of its own in the run's (see runDir), with the prompt and the files as
 // they are; claude is told where the files are, then what to do with its changes once this turn's
 // work is done (`after`: "push", "pr" or null, see task.js AFTER; the run's own from here on). The
-// run is running again, as when it began. 409 while it still
-// goes, when it has no session (it failed before it had one), or while its task has another run going.
+// run is running again, as when it began. Given while the run still goes, the message waits (its
+// item in the transcript says so, `queued`) and is the next turn as soon as this one is done; it is
+// dropped (`cancelled`) when the run is stopped or fails instead. 409 when the run has no session (it
+// failed before it had one), or while its task has another run going.
 function continueRun(id, prompt, files = [], after = null) {
   const run = getRun(id);
   const given = (Array.isArray(files) ? files : []).filter(f => f && typeof f.name === 'string' && Buffer.isBuffer(f.data));
   const typed = String(prompt || '').trim();
   after = afterOf(after);
   if (!typed && !given.length) throw httpError(400, 'Missing prompt.');
-  if (run.status === 'running') throw httpError(409, 'This run is still going.');
-  if (!run.sessionId) throw httpError(409, 'This run has no conversation to go on with.');
-  for (const r of runs.values()) {
-    if (r !== run && r.status === 'running' && r.key === run.key) throw httpError(409, 'Claude Code is already running on this task.');
+  const going = run.status === 'running';
+  if (!going && !run.sessionId) throw httpError(409, 'This run has no conversation to go on with.');
+  if (!going) {
+    for (const r of runs.values()) {
+      if (r !== run && r.status === 'running' && r.key === run.key) throw httpError(409, 'Claude Code is already running on this task.');
+    }
   }
   let turn;
   try {
@@ -466,6 +471,22 @@ function continueRun(id, prompt, files = [], after = null) {
     paths.length ? `Attached files (read them):\n${paths.map(p => `- ${p}`).join('\n')}` : '',
     AFTER[after] ? `## After\n${AFTER[after]}` : ''
   ].filter(Boolean).join('\n\n');
+  const item = { type: 'user', text: typed, files: turn.files, folder: turn.folder, input: text };
+  if (going) {
+    const i = addItem(run, { ...item, queued: true });
+    (run.queue ||= []).push({ i, turn, text, after });
+    log(run, `queued: next turn (${turn.dir}${turn.files.length ? `: ${turn.files.join(', ')}` : ''})`);
+    return run;
+  }
+  addItem(run, item);
+  startTurn(run, turn, text, after);
+  return run;
+}
+
+// The next turn of a run: Claude Code started again on its session with `text`, the message as
+// Claude gets it, `turn` its folder (see record.beginTurn), `after` what the run is told to do with its
+// changes from here on. The run is running again, as when it began.
+function startTurn(run, turn, text, after) {
   run.after = after;
   run.status = 'running';
   run.endedAt = null;
@@ -474,7 +495,6 @@ function continueRun(id, prompt, files = [], after = null) {
   run.text = null;
   run.stderr = '';
   run.turn = { dir: turn.dir, from: run.items.length, startedAt: Date.now(), input: text };
-  addItem(run, { type: 'user', text: typed, files: turn.files, folder: turn.folder });
   emit('run', publicRun(run));
   log(run, `continue: session ${run.sessionId} (${turn.dir}${turn.files.length ? `: ${turn.files.join(', ')}` : ''})`);
   // Once the claude of the turn before is gone (it ends a moment after its result, and would end
@@ -483,7 +503,22 @@ function continueRun(id, prompt, files = [], after = null) {
   run.over = Promise.resolve(run.over)
     .then(() => (run.status === 'running' && run.abort === abort ? loop(run, text, run.sessionId) : null))
     .catch(e => log(run, `loop: ${e.stack || e.message}`));
-  return run;
+}
+
+// Once a turn is over: the first message that waited (see continueRun) is the next turn, when the
+// run is done and has a session; otherwise those waiting are dropped, their items saying so.
+function nextTurn(run, status) {
+  const queue = run.queue || [];
+  run.queue = [];
+  if (!queue.length) return;
+  if (status === 'done' && run.sessionId) {
+    const [{ i, turn, text, after }, ...rest] = queue;
+    run.queue = rest;
+    setItem(run, i, { queued: false });
+    startTurn(run, turn, text, after);
+    return;
+  }
+  for (const { i } of queue) setItem(run, i, { queued: false, cancelled: true });
 }
 
 // The session itself: Claude Code started with the prompt as the first (and only) user message, its

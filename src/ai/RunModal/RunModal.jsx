@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
-import { Modal, ScrollArea } from "@ui";
+import { forwardRef, useEffect, useRef, useState } from "react";
+import { Modal, ScrollArea, scrollWith } from "@ui";
 import FilePreviewModal from "@components/FilePreviewModal";
 import { PlayIcon, StopIcon } from "@components/icons";
 import { formatDateTime } from "@utils/task";
@@ -32,12 +32,16 @@ import styles from "./run.module.css";
 // answered right there: a permission, with allow / deny, or a question, with its options and a line
 // for an answer of one's own (onAnswer(run, body), body { decision } or { answers }). The transcript
 // has the app's own scrollbar at its right edge (ScrollArea, always there), as the Machine runs
-// dialog's right side has. Under the
-// transcript of a run the server has, once it is over (and has a session; not under a record whose
-// run is gone), a box to go on with its conversation, as the Machine runs dialog has (see
-// ../Continue; onContinue(run, text, files, after), resolving to whether it was taken; `files` the
-// Files dropped on the box, `after` what its checkboxes say Claude does with the changes): the run is
-// running again, what was typed an item of its transcript. Closing the
+// dialog's right side has, and a wheel turned anywhere over the box scrolls it. It begins with the
+// prompt Claude was given, as `❯ <the task's title>`, and has what the run was gone on with the same
+// way; a click on one of those lines shows under it, in grey, the whole text Claude got (the task's
+// text, its files and what to do after; a message, its files and what to do after), a click again
+// hides it. At the bottom of the box, under the transcript and staying there as it scrolls, for a run
+// the server has (not for a record whose run is gone), a box to go on with its conversation, as the
+// Machine runs dialog has (see ../Continue; onContinue(run, text, files, after), resolving to whether
+// it was taken; `files` the Files dropped on the box, `after` what its checkboxes say Claude does
+// with the changes), there while the run goes too: sent then, the message waits, its line saying so,
+// and is the next turn once this one is done. Closing the
 // dialog (esc, ×, onClose) leaves the run going. Under the transcript, "Prompts": the task.txt and
 // prompt.txt Claude was given, a click previewing one (onPreview(file); shown while `file` is set,
 // onPreview(null) closes it) as they were: for a record, the copies kept in it; for the run going,
@@ -104,6 +108,9 @@ export default function RunModal({ task, run, runs, saved, folder, file, selecte
   useEffect(() => {
     setFullCommand(false);
   }, [shown?.id]);
+  const listRef = useRef(null); // the transcript's scrolling element, for a wheel over the head
+  // The box to go on with the run is there for a run the server has, going or over with a session.
+  const continued = !!live && !!onContinue && (isGoing(live) || !!live.sessionId);
 
   const button = (label, icon, onClick, disabled = false) => (
     <button
@@ -140,7 +147,7 @@ export default function RunModal({ task, run, runs, saved, folder, file, selecte
         <div className={styles.body}>
           <div className={styles.box}>
             {(cwd || command) && (
-              <div className={styles.head}>
+              <div className={styles.head} onWheel={(e) => scrollWith(listRef.current, e)}>
                 {cwd && (
                   <span className={styles.cwd} title={cwd}>
                     {cwd}
@@ -161,14 +168,19 @@ export default function RunModal({ task, run, runs, saved, folder, file, selecte
                 )}
               </div>
             )}
-            <Transcript
-              run={shown}
-              loading={!!wanted && !record}
-              onAnswer={(body) => onAnswer(live, body)}
-              continued={!!live && !isGoing(live) && !!live.sessionId && !!onContinue}
-              after={live?.after || null}
-              onContinue={(text, files, after) => onContinue(live, text, files, after)}
-            />
+            <Transcript ref={listRef} run={shown} loading={!!wanted && !record} onAnswer={(body) => onAnswer(live, body)} />
+            {continued && (
+              <div className={styles.foot}>
+                <Continue
+                  after={live.after || null}
+                  onSend={(text, files, after) => {
+                    const el = listRef.current;
+                    if (el) el.scrollTop = el.scrollHeight; // what comes of it is followed
+                    return onContinue(live, text, files, after);
+                  }}
+                />
+              </div>
+            )}
           </div>
           {prompts.length > 0 && (
             <div className={styles.prompts}>
@@ -217,20 +229,25 @@ export function RunItems({ run, loading = false, onAnswer }) {
 }
 
 // The transcript, with the app's scrollbar at its right, scrolled to its end as it grows until it is
-// scrolled up, and under it, with `continued`, the box to go on with the run (onContinue(text, files,
-// after), see ../Continue; `after` what the run was told, the box's checkboxes to begin with): what
-// is sent is followed. `loading`: a record is being read, nothing to say yet.
-function Transcript({ run, loading, onAnswer, continued = false, after = null, onContinue }) {
+// scrolled up (the ref is its scrolling element). It begins with the prompt Claude was given (the
+// run's `input`, under the task's title), when the run has it. `loading`: a record is being read,
+// nothing to say yet.
+const Transcript = forwardRef(function Transcript({ run, loading, onAnswer }, ref) {
   const listRef = useRef(null);
   const follow = useRef(true);
   const items = run?.items;
   useEffect(() => {
     const el = listRef.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
-  }, [items, continued]);
+  }, [items]);
+  const setRef = (el) => {
+    listRef.current = el;
+    if (typeof ref === "function") ref(el);
+    else if (ref) ref.current = el;
+  };
   return (
     <ScrollArea
-      ref={listRef}
+      ref={setRef}
       always
       className={styles.list}
       contentClassName={styles.listBody}
@@ -239,19 +256,11 @@ function Transcript({ run, loading, onAnswer, continued = false, after = null, o
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
       }}
     >
+      {run?.input && <UserItem item={{ text: run.task?.title || run.input.split(/\r?\n/)[0], input: run.input }} />}
       <RunItems run={run} loading={loading} onAnswer={onAnswer} />
-      {continued && (
-        <Continue
-          after={after}
-          onSend={(text, files, chosen) => {
-            follow.current = true;
-            return onContinue(text, files, chosen);
-          }}
-        />
-      )}
     </ScrollArea>
   );
-}
+});
 
 // The glyphs of the spinner, turned through one after another (as Claude Code's own does).
 const GLYPHS = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"];
@@ -293,13 +302,8 @@ function Item({ item, pending, billed, onAnswer }) {
   switch (item.type) {
     case "text":
       return <div className={styles.text}>{item.text}</div>;
-    case "user": // what the run was gone on with, typed under it (the Machine runs dialog), and the files given with it
-      return (
-        <div className={styles.user}>
-          {`❯ ${item.text}`}
-          {(item.files || []).length > 0 && <div className={styles.userFiles}>{item.files.join("  ·  ")}</div>}
-        </div>
-      );
+    case "user": // what the run was gone on with, typed under its transcript, and the files given with it
+      return <UserItem item={item} />;
     case "tool":
       return <ToolItem item={item} />;
     case "permission":
@@ -313,6 +317,37 @@ function Item({ item, pending, billed, onAnswer }) {
     default:
       return null;
   }
+}
+
+// What was given to Claude: the first prompt (under the task's title) or a message the run was gone
+// on with, as `❯ <text>`, in bold, with the files given with it under it; while the message waits for
+// the turn going to end (`queued`), or was dropped as the run stopped or failed (`cancelled`), the
+// line says so, greyed. A click on the line shows under it, in grey, the whole text Claude got
+// (`input`: with the files' paths and what to do after); a click again hides it.
+export function UserItem({ item }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const note = item.queued ? t("ai.queuedMessage") : item.cancelled ? t("ai.cancelled") : "";
+  return (
+    <div className={styles.user} data-waiting={!!item.queued || !!item.cancelled}>
+      <button
+        type="button"
+        className={styles.userHead}
+        tabIndex={-1}
+        disabled={!item.input}
+        title={item.input ? t(open ? "ai.hideInput" : "ai.showInput") : undefined}
+        onClick={(e) => {
+          e.currentTarget.blur();
+          setOpen((o) => !o);
+        }}
+      >
+        {`❯ ${item.text}`}
+        {note && <span className={styles.userNote}>{` · ${note}`}</span>}
+      </button>
+      {(item.files || []).length > 0 && <div className={styles.userFiles}>{item.files.join("  ·  ")}</div>}
+      {open && item.input && <pre className={styles.userInput}>{item.input}</pre>}
+    </div>
+  );
 }
 
 // A tool call: its name and what it is about on one line, with a mark for how it went; a click
