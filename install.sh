@@ -51,8 +51,9 @@ case ":$ORIG_PATH:" in
       zsh) RC="~/.zshrc" ;;
       *) RC="~/.bashrc" ;;
     esac
+    # "pnpm setup" writes PNPM_HOME and the PATH line into the shell's rc file (once: it skips what is there).
+    pnpm setup || echo "\"pnpm setup\" failed: add $BIN_DIR to PATH in $RC yourself."
     echo "Open a new terminal, or run:  source $RC"
-    echo "If they are still not found, run \"pnpm setup\" once and open a new terminal."
     ;;
 esac
 
