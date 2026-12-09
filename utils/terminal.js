@@ -186,13 +186,22 @@ function closeWindow(terminal = 'terminal') {
     'end repeat',
     'end tell'
   ] : [
+    // Terminal's tabs do not take `close` (only its windows do): the window the tab is in is closed,
+    // when the tab is its only one. It is found first and closed after, by its id: a window closing
+    // meanwhile (another run's, through at the same moment) must not end the search.
     'delay 0.3',
     'tell application "Terminal"',
+    'set found to missing value',
     'repeat with w in windows',
+    'try',
     'repeat with t in tabs of w',
-    `if tty of t is "${tty}" then close t`,
+    `if tty of t is "${tty}" then set found to id of w`,
     'end repeat',
+    'end try',
     'end repeat',
+    'if found is not missing value then',
+    'if (count of tabs of window id found) is 1 then close window id found',
+    'end if',
     'end tell'
   ];
   try {

@@ -210,6 +210,12 @@
     border-right: var(--line) solid var(--border);
     border-bottom: none;
   }
+
+  /* Stacked, the right side's height is what is left under the machines, not its transcript's: it
+     may be lower than what is in it (which scrolls in itself), so its bottom line stays in the dialog. */
+  .right {
+    min-height: 0;
+  }
 }
 
 /* Stop a run still going: a small square after its state, as a run's remove is (RunList). */
