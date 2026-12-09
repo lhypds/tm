@@ -40,7 +40,8 @@ const NO_FILES = [];
 // task's part (and the heads), where files are uploaded into the task folder, and the prompt's part,
 // where they are the files given with the next run (`attachments` is the task's useTaskFiles, which also holds the prompt;
 // onPreview(file) opens one, onDeleteFile(file) asks before deleting one, its ×, as d on it does;
-// `selectedFile` is the rel of the one the keyboard is on).
+// `selectedFile` is the rel of the one the keyboard is on). Files pasted into a text (copied in the
+// Finder, or a screenshot) go where files dropped on it would; text pasted goes in as usual.
 export default function TaskPanel({
   task,
   loading, // the list is being read (another path, a refresh): no task yet, and it says so
@@ -191,6 +192,7 @@ export default function TaskPanel({
               onFocused={onFocused}
               onFocus={() => onSection("task")}
               onSave={onSave}
+              onFiles={attachments.add}
             />
             <Attachments
               className={styles.files}
@@ -228,6 +230,7 @@ export default function TaskPanel({
                   onFocused={onFocused}
                   onFocus={() => onSection("prompt")}
                   onSave={onSavePrompt}
+                  onFiles={(list) => onPromptFiles([...promptFiles, ...list])}
                   onSubmit={() => {
                     const going = !!run && (run.status === "running" || run.status === "queued");
                     if (going || !noRunner) onRun(task);
@@ -269,17 +272,28 @@ export default function TaskPanel({
 }
 
 // A text of the panel over its grid, with the gap under it where the grid goes on (see .textWrap in
-// the styles): the textarea given, which tells how far it is scrolled as it scrolls.
-function GridText(props) {
+// the styles): the textarea given, which tells how far it is scrolled as it scrolls. Files pasted
+// into it are handed to onFiles(list), not pasted as text (their names).
+function GridText({ onFiles, ...props }) {
   return (
     <div className={styles.textWrap}>
-      <textarea {...props} className={styles.text} onScroll={(e) => e.currentTarget.parentElement.style.setProperty("--scroll", `${e.currentTarget.scrollTop}px`)} />
+      <textarea
+        {...props}
+        className={styles.text}
+        onPaste={(e) => {
+          const files = Array.from(e.clipboardData?.files || []);
+          if (!files.length) return;
+          e.preventDefault();
+          onFiles(files);
+        }}
+        onScroll={(e) => e.currentTarget.parentElement.style.setProperty("--scroll", `${e.currentTarget.scrollTop}px`)}
+      />
       <div className={styles.gridFoot} />
     </div>
   );
 }
 
-function TaskText({ task, textRef, focus, onFocused, onFocus, onSave }) {
+function TaskText({ task, textRef, focus, onFocused, onFocus, onSave, onFiles }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState(task.details);
   const sent = useRef(null); // the text last saved, until the list reloads with it
@@ -312,6 +326,7 @@ function TaskText({ task, textRef, focus, onFocused, onFocus, onSave }) {
       placeholder={t("common.untitled")}
       onChange={(e) => setDraft(e.target.value)}
       onFocus={onFocus}
+      onFiles={onFiles}
       onBlur={save}
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key === "s") {
@@ -340,7 +355,7 @@ const PROMPT_SAVE_MS = 800;
 // folder) was given, going or over, it is carried out: the text is empty with the prompt as its placeholder, greyed, and
 // the file stays as it is when nothing is typed. Tab in the empty text takes the placeholder in as
 // typed; what is typed instead replaces the prompt once saved.
-function PromptText({ task, prompt, lastPrompt, lastRun, textRef, focus, onFocused, onFocus, onSave, onSubmit }) {
+function PromptText({ task, prompt, lastPrompt, lastRun, textRef, focus, onFocused, onFocus, onSave, onSubmit, onFiles }) {
   const ranOf = (p) => !!p?.trim() && p === lastPrompt;
   const [taken, setTaken] = useState(false); // the placeholder taken in by tab
   const ran = !taken && ranOf(prompt);
@@ -428,6 +443,7 @@ function PromptText({ task, prompt, lastPrompt, lastRun, textRef, focus, onFocus
       placeholder={ran ? prompt : undefined}
       onChange={(e) => type(e.target.value)}
       onFocus={onFocus}
+      onFiles={onFiles}
       onBlur={() => save()}
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key === "s") {
