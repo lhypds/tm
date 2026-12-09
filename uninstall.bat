@@ -30,10 +30,15 @@ set "BIN="
 for /f "usebackq delims=" %%i in (`npm config get prefix`) do set "BIN=%%i"
 if not defined BIN (echo Cannot find npm's global folder 1>&2 & exit /b 1)
 
+rem They are beside node instead when npm's global folder is not on PATH (see install.bat).
+set "NODEDIR=%BIN%\"
+for /f "usebackq delims=" %%i in (`where node 2^>nul`) do set "NODEDIR=%%~dpi" & goto :commands
+:commands
+
 rem taskmgr-web and taskmgrd are no longer installed; still removed here for older installs.
-for %%n in (taskmgr tm taskmgr-web taskmgrd) do (
-  if exist "%BIN%\%%n.cmd" (
-    findstr /c:"%~dp0install.bat" "%BIN%\%%n.cmd" >nul 2>&1 && (del "%BIN%\%%n.cmd" & echo Removed the command %%n)
+for %%d in ("%BIN%" "%NODEDIR:~0,-1%") do for %%n in (taskmgr tm taskmgr-web taskmgrd) do (
+  if exist "%%~d\%%n.cmd" (
+    findstr /c:"%~dp0install.bat" "%%~d\%%n.cmd" >nul 2>&1 && (del "%%~d\%%n.cmd" & echo Removed the command %%n)
   )
 )
 
