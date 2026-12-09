@@ -136,7 +136,14 @@ async function nameTask({ prompt, text = '', log = () => {} }) {
       throw e;
     }
   }
-  return askClaude(prompt, text, log);
+  log('no OPENAI_API_KEY in the environment or .env: asking Claude Code');
+  try {
+    return await askClaude(prompt, text, log);
+  } catch (e) {
+    // The usual reason on a server: no claude login there. Said with the way out, as the key is
+    // easy to miss (it is read from .env as it is, with no restart).
+    throw new Error(`${e.message} (OPENAI_API_KEY is not set in .env, so Claude Code was asked; set it there to name tasks with OpenAI.)`);
+  }
 }
 
 module.exports = { nameTask };
