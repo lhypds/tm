@@ -22,9 +22,17 @@ pnpm_bin_dir_args() {
 # pnpm needs a global bin dir on PATH. Without PNPM_HOME (a shell opened before "pnpm setup",
 # or pnpm never set up) use its default one, running "pnpm setup" first when it does not exist yet.
 if [ -z "$PNPM_HOME" ] && [ -z "$(pnpm config get global-bin-dir 2>/dev/null | grep -v '^undefined$')" ]; then
-  export PNPM_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/pnpm"
+  # The same default pnpm itself picks, so a later "pnpm setup" agrees with it.
+  if [ -n "$XDG_DATA_HOME" ]; then
+    export PNPM_HOME="$XDG_DATA_HOME/pnpm"
+  elif [ "$(uname)" = "Darwin" ] && [ ! -d "$HOME/.local/share/pnpm" ]; then
+    export PNPM_HOME="$HOME/Library/pnpm"
+  else
+    export PNPM_HOME="$HOME/.local/share/pnpm"
+  fi
   [ -d "$PNPM_HOME" ] || pnpm setup
-  export PATH="$PNPM_HOME:$PATH"
+  # Both: pnpm 10 links into "$PNPM_HOME", pnpm 11 into "$PNPM_HOME/bin".
+  export PATH="$PNPM_HOME/bin:$PNPM_HOME:$PATH"
 fi
 
 echo "Installing taskmgr globally..."
@@ -39,7 +47,12 @@ case ":$ORIG_PATH:" in
   *)
     echo
     echo "Note: $BIN_DIR is not on PATH in this terminal yet, so the commands are not found here."
-    echo "Run:  source ~/.bashrc   (or open a new terminal)"
+    case "${SHELL##*/}" in
+      zsh) RC="~/.zshrc" ;;
+      *) RC="~/.bashrc" ;;
+    esac
+    echo "Open a new terminal, or run:  source $RC"
+    echo "If they are still not found, run \"pnpm setup\" once and open a new terminal."
     ;;
 esac
 
