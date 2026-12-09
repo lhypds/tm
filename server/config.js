@@ -234,6 +234,7 @@ function upgradeRaw(raw) {
 // fresh install's taskmgr.json is "{}"): nothing is listed until one is added.
 function normalizeOrigins(raw) {
   // An empty list is allowed (a fresh setup): origins can then be added from the web UI.
+  if (raw === undefined) raw = [];
   if (!Array.isArray(raw)) {
     throw new Error('"origins" must be an array.');
   }
