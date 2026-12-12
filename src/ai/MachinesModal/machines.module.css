@@ -270,11 +270,11 @@
 
 /* Everything run on the machine picked, after a click on its row: one a row, when, what on one
    line (its input, in bold), and how it went at the right end; under it its final output, in grey,
-   three lines at most; a click shows that one. */
+   three lines at most; a click unfolds the row: its input and its output whole. */
 .runList {
   display: flex;
   flex-direction: column;
-  margin: -4px -12px;
+  margin: -10px -12px;
 }
 
 .runRow {
@@ -317,6 +317,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.runRow[data-open="true"] .runLabel {
+  overflow: visible;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.runRow[data-open="true"] .runOut {
+  display: block;
+  color: var(--fg);
 }
 
 .entry {

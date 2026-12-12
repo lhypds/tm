@@ -79,9 +79,11 @@ function readPicked() {
 // commands only, that it does. Then, after a click on the machine's own row and to begin with, the
 // list of everything run on it that the server has, newest first, one a row: when, what, and how it
 // went (its input), and under it, in grey and three lines at most, its final output: the last text
-// Claude wrote in the run, or what the command printed; a click on a row shows that one. A click on a machine's row
+// Claude wrote in the run, or what the command printed; a click on a row unfolds it in place, its input and its
+// final output whole, and a click again folds it (the row is not gone into: a run's transcript is
+// behind its sub item on the left). A click on a machine's row
 // does not tick it: only its box does. Else one
-// thing run on it, never several: the sub item clicked, or the row of the list, or what was just run. Its line says when and what, with how it
+// thing run on it, never several: the sub item clicked, or what was just run. Its line says when and what, with how it
 // goes at its right end; a run going has a stop button there (onStop(run)); a click on a run's line
 // shows under it, in grey, the command line Claude Code was started with (the run's `command`: the
 // binary's path and its arguments), a click again hides it. Under a command's line,
@@ -128,6 +130,16 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   const [selected, setSelected] = useState(null);
   const [refused, setRefused] = useState([]); // the commands a machine refused: { key, machine, command, at, error }
   const [commandOpen, setCommandOpen] = useState(false); // the command line the run shown was started with is shown under its line (a click on it)
+  const [unfolded, setUnfolded] = useState(() => new Set()); // the keys of the rows of the list on the right that are unfolded
+  const unfold = (key) => {
+    if (String(window.getSelection?.() || "")) return; // text was being selected in the row, not the row clicked
+    stick.current = false; // the list stays where it is read
+    setUnfolded((old) => {
+      const next = new Set(old);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  };
   const outRef = useRef(null);
   const stick = useRef(true); // the result area is at its end, and follows it
 
@@ -288,6 +300,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   const shown = selKey === null ? null : (selKey === LATEST ? selFeed[0] : selFeed.find((x) => x.key === selKey)) || null;
   const show = (machine, key) => {
     stick.current = true;
+    if (key === null && outRef.current) outRef.current.scrollTop = 0; // a machine's list, from its top
     setSelected({ machine, key });
     setCommandOpen(false);
   };
@@ -308,7 +321,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   // follows it again.
   useEffect(() => {
     const el = outRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (el && stick.current && shown) el.scrollTop = el.scrollHeight; // the list is read from its top, the newest
   });
   // How a command goes, and in which colour.
   const commandState = (c) => {
@@ -548,7 +561,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                         const a = about(x);
                         const out = outputOf(x);
                         return (
-                          <div key={x.key} className={styles.runRow} onClick={() => show(sel.name, x.key)} title={a.where}>
+                          <div key={x.key} className={styles.runRow} data-open={unfolded.has(x.key)} onClick={() => unfold(x.key)} title={a.where}>
                             <div className={styles.runHead}>
                               <span className={styles.entryWhen}>{formatDateTime(x.at)}</span>
                               <span className={styles.runLabel}>{a.label}</span>
