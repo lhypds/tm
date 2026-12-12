@@ -24,6 +24,7 @@ const SHOWN_MAX = 30; // how many commands the result area keeps, the latest
 // RECENT_MS (as the machines keep their runs, see ai/store.js); one still going is always among them.
 const RECENT_MAX = 10;
 const RECENT_MS = 48 * 60 * 60 * 1000;
+const LATEST = Symbol("latest"); // as what the right side shows: the last thing run on the machine, whichever it is
 
 // What a command printed, as plain text: no colour codes, a line rewritten in place as lines.
 const plain = (text) =>
@@ -75,8 +76,12 @@ function readPicked() {
 //
 // On the right the machine picked, its head: the folder the run shown works in there (its `cwd`;
 // the machine's name while no run of Claude is shown), and under it, for a machine that takes the /
-// commands only, that it does. Then one thing run on it, never several: the sub item clicked, or, after a
-// click on the machine's own row and to begin with, the last one run. Its line says when and what, with how it
+// commands only, that it does. Then, after a click on the machine's own row and to begin with, the
+// list of everything run on it that the server has, newest first, one a row: when, what, and how it
+// went (its input), and under it, in grey and three lines at most, its final output: the last text
+// Claude wrote in the run, or what the command printed; a click on a row shows that one. A click on a machine's row
+// does not tick it: only its box does. Else one
+// thing run on it, never several: the sub item clicked, or the row of the list, or what was just run. Its line says when and what, with how it
 // goes at its right end; a run going has a stop button there (onStop(run)); a click on a run's line
 // shows under it, in grey, the command line Claude Code was started with (the run's `command`: the
 // binary's path and its arguments), a click again hides it. Under a command's line,
@@ -119,7 +124,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   const [forgetBusy, setForgetBusy] = useState(false);
   const loadRef = useRef(null);
   // What the right side shows: { machine, key }, a machine and one of the things run on it (null: the
-  // last one, so what is run next shows by itself).
+  // list of them; LATEST: the last one, so what was just run shows by itself).
   const [selected, setSelected] = useState(null);
   const [refused, setRefused] = useState([]); // the commands a machine refused: { key, machine, command, at, error }
   const [commandOpen, setCommandOpen] = useState(false); // the command line the run shown was started with is shown under its line (a click on it)
@@ -162,8 +167,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   const isPicked = (m) => m.linked && (picked ? picked.includes(m.name) : ready.length === 1);
   const chosen = ready.filter(isPicked);
   const targets = chosen.filter((m) => isCommand || m.runner);
-  const toggle = (m, on) => {
-    const next = [...new Set([...(picked || chosen.map((x) => x.name)).filter((n) => n !== m.name), ...(on ? [m.name] : [])])];
+  const keepPicked = (next) => {
     setPicked(next);
     try {
       localStorage.setItem(PICKED_KEY, JSON.stringify(next));
@@ -171,6 +175,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
       /* not kept, then */
     }
   };
+  const toggle = (m, on) => keepPicked([...new Set([...(picked || chosen.map((x) => x.name)).filter((n) => n !== m.name), ...(on ? [m.name] : [])])]);
 
   // The runs still going, newest first, by machine.
   const runsOf = useMemo(() => {
@@ -220,7 +225,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   };
   // What was just run shows: on the machine picked when it is one of those run on, else on the first of them.
   const showOneOf = (names) => {
-    if (names.length) setSelected({ machine: names.includes(selName) ? selName : names[0], key: null });
+    if (names.length) setSelected({ machine: names.includes(selName) ? selName : names[0], key: LATEST });
   };
   const runCommand = async () => {
     const command = prompt.trim();
@@ -239,8 +244,9 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
     showOneOf(results.map((r) => r.machine));
   };
   // What was run on each machine, newest first: Claude's runs, the tm commands, and the commands it
-  // refused. They are the machine's sub items in the list.
-  const feeds = useMemo(() => {
+  // refused: all of them (the list on the right), and the recent ones, the machine's sub items in the
+  // list on the left.
+  const allFeeds = useMemo(() => {
     const by = {};
     const add = (x) => x.machine && (by[x.machine] ||= []).push(x);
     for (const r of Object.values(runs || {})) {
@@ -250,14 +256,18 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
       add({ kind: "command", key: c.id, machine: c.machine, at: c.startedAt, command: c.arg ? c.arg.split("\n")[0] : `tm ${c.command}`, c });
     }
     for (const x of refused) add({ kind: "refused", ...x });
+    for (const list of Object.values(by)) list.sort((a, b) => b.at - a.at);
+    return by;
+  }, [runs, commands, refused]);
+  const feeds = useMemo(() => {
+    const by = {};
     const now = Date.now();
     const going = (x) => (x.kind === "run" ? isGoing(x.run) : x.kind === "command" && !x.c.done);
-    for (const [name, list] of Object.entries(by)) {
-      list.sort((a, b) => b.at - a.at);
+    for (const [name, list] of Object.entries(allFeeds)) {
       by[name] = list.filter((x, i) => i < RECENT_MAX || now - x.at <= RECENT_MS || going(x));
     }
     return by;
-  }, [runs, commands, refused]);
+  }, [allFeeds]);
   // The machine picked in the list (a click on its row, or on one of its sub items), and the one thing
   // run on it that the right side shows: the sub item clicked, else the last one run. The first
   // machine until one is picked, or when the one picked is gone.
@@ -273,8 +283,9 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   }, [machines, feeds]);
   const sel = (rows || []).find((m) => m.name === selected?.machine) || (rows || [])[0] || null;
   const selName = sel ? sel.name : null;
-  const selFeed = (selName && feeds[selName]) || [];
-  const shown = selFeed.find((x) => x.key === selected?.key) || selFeed[0] || null;
+  const selFeed = (selName && allFeeds[selName]) || [];
+  const selKey = selected?.key ?? null;
+  const shown = selKey === null ? null : (selKey === LATEST ? selFeed[0] : selFeed.find((x) => x.key === selKey)) || null;
   const show = (machine, key) => {
     stick.current = true;
     setSelected({ machine, key });
@@ -315,6 +326,14 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
     }
     if (x.kind === "refused") return { label: `$ ${x.command}`, text: x.error, tone: "bad", going: false };
     return { label: `$ ${x.command}`, ...commandState(x.c), going: !x.c.done };
+  };
+  // The final output of one thing run, for the list on the right: the last text Claude wrote in the
+  // run (what went wrong, for one that failed with none), or what the command printed.
+  const outputOf = (x) => {
+    if (x.kind === "command") return plain(x.c.text).trim();
+    if (x.kind !== "run") return "";
+    const last = [...(x.run.items || [])].reverse().find((it) => it.type === "text" && String(it.text || "").trim());
+    return last ? last.text.trim() : x.run.error || "";
   };
   // The commands that fit what is typed, while it is only "/" and the start of a name.
   const typed = /^\/[a-z]*$/i.test(prompt) ? prompt.slice(1).toLowerCase() : null;
@@ -446,9 +465,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                 {rows.map((m) => (
                   <li key={m.name}>
                     <div className={styles.machine} data-ready={!!m.linked} data-selected={m.name === selName} onClick={() => show(m.name, null)}>
-                      <Checkbox checked={isPicked(m)} disabled={!m.linked} onChange={(on) => toggle(m, on)}>
-                        <span className={styles.name}>{m.name}</span>
-                      </Checkbox>
+                      <span className={styles.tick} onClick={(e) => e.stopPropagation()}>
+                        <Checkbox checked={isPicked(m)} disabled={!m.linked} onChange={(on) => toggle(m, on)} />
+                      </span>
+                      <span className={styles.name}>{m.name}</span>
                       {!m.own && <MachineDot machine={m} />}
                       {m.name === here && <span className={`muted ${styles.note}`}>{t("machines.here")}</span>}
                       {busyOf(m.name) && (
@@ -521,7 +541,27 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 2; // at the end again: followed again
                   }}
                 >
-                  {sel && !shown && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
+                  {sel && !shown && selFeed.length === 0 && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
+                  {sel && !shown && selFeed.length > 0 && (
+                    <div className={styles.runList}>
+                      {selFeed.map((x) => {
+                        const a = about(x);
+                        const out = outputOf(x);
+                        return (
+                          <div key={x.key} className={styles.runRow} onClick={() => show(sel.name, x.key)} title={a.where}>
+                            <div className={styles.runHead}>
+                              <span className={styles.entryWhen}>{formatDateTime(x.at)}</span>
+                              <span className={styles.runLabel}>{a.label}</span>
+                              <span className={styles.entryState} data-tone={a.tone}>
+                                {a.text}
+                              </span>
+                            </div>
+                            {out && <div className={styles.runOut}>{out}</div>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   {shown && (
                     <div key={shown.key} className={styles.entry}>
                       <div className={styles.entryHead}>

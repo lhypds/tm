@@ -84,6 +84,13 @@
   background: var(--bg-hover);
 }
 
+/* Its box: a click on it ticks and unticks the machine, and does not pick it. */
+.tick {
+  flex: none;
+  display: inline-flex;
+  margin-right: 4px;
+}
+
 .machine[data-selected="true"] .name {
   font-weight: 600;
 }
@@ -259,6 +266,57 @@
 
 .outputHint {
   color: var(--muted);
+}
+
+/* Everything run on the machine picked, after a click on its row: one a row, when, what on one
+   line (its input, in bold), and how it went at the right end; under it its final output, in grey,
+   three lines at most; a click shows that one. */
+.runList {
+  display: flex;
+  flex-direction: column;
+  margin: -4px -12px;
+}
+
+.runRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.runRow + .runRow {
+  border-top: var(--line) solid var(--soft-line);
+}
+
+.runHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.runOut {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.runRow:hover {
+  background: var(--bg-hover);
+}
+
+.runLabel {
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .entry {
