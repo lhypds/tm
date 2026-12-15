@@ -346,6 +346,10 @@ export default function SpaceTree({
         ref={setListEl}
         onDragOver={(e) => {
           if (isTasks(e)) {
+            // The drag is the page's alone, here and in the drop: a browser extension that takes every
+            // drag of a text left to the document makes it a copy, which the list and the board do not
+            // allow their drags, and the drop then never comes (as in the Scheduler).
+            e.stopPropagation();
             const to = taskTarget(e);
             setTaskOver(to && `${to.work}/${to.repository}`);
             if (!to) return;
@@ -372,6 +376,7 @@ export default function SpaceTree({
         onDrop={async (e) => {
           if (isTasks(e)) {
             e.preventDefault();
+            e.stopPropagation(); // see the dragover
             setTaskOver(null);
             const to = taskTarget(e);
             let keys = [];
