@@ -381,17 +381,12 @@
 }
 
 /* At the bottom of the right side, under the transcript, staying as it scrolls: the box to go on
-   with the run (see ../Continue), parted from the transcript by a soft line. */
+   with the run, or, under a machine's list, the one for a prompt to run on that machine alone (see
+   ../Continue), parted from what is above by a line. */
 .foot {
   flex: none;
   padding: 8px 12px 10px;
   border-top: var(--line) solid var(--border);
-}
-
-/* Under it, at the very bottom, the box for a prompt to run on this machine alone: parted from the
-   box above it (when there is one) by a soft line only. */
-.foot + .foot[data-machine="true"] {
-  border-top-color: var(--soft-line);
 }
 
 /* How it goes, on one line at the right end; what went wrong may be long, and folds. */
