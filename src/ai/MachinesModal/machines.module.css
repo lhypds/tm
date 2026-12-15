@@ -388,6 +388,12 @@
   border-top: var(--line) solid var(--border);
 }
 
+/* Under it, at the very bottom, the box for a prompt to run on this machine alone: parted from the
+   box above it (when there is one) by a soft line only. */
+.foot + .foot[data-machine="true"] {
+  border-top-color: var(--soft-line);
+}
+
 /* How it goes, on one line at the right end; what went wrong may be long, and folds. */
 .entryState {
   flex: none;

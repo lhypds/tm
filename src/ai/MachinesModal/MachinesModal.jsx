@@ -92,7 +92,12 @@ function readPicked() {
 // answered right there (onAnswer(run, body)). At the bottom of the side, under the transcript and
 // staying there as it scrolls, for a run going or over with a session, a box to
 // go on with its conversation (see ../Continue; onContinue(run, text, files, after), resolving to whether it
-// was taken; `files` the Files dropped on the box, `after` what its checkboxes say Claude does with the changes): the run is running again, what was typed an item of its transcript (sent while the run still goes, the message waits, its item saying so, and is the next turn once this one is done). The side follows its end while it is scrolled to the
+// was taken; `files` the Files dropped on the box, `after` what its checkboxes say Claude does with the changes): the run is running again, what was typed an item of its transcript (sent while the run still goes, the message waits, its item saying so, and is the next turn once this one is done).
+// Under that, at the very bottom of the side and there whatever is shown, for a machine that runs
+// Claude Code: the same kind of box for a prompt to run on this machine alone (the first row's goes
+// to every machine ticked, this one takes no tick), without the checkboxes; enter starts Claude Code
+// with it there, as the first row does (onUpload, then onRun(machine, prompt, keys)), with the files
+// dropped on it, and the new run shows above it. The side follows its end while it is scrolled to the
 // end, has the app's own scrollbar at its right edge (ScrollArea, always there), and a wheel turned
 // anywhere over it scrolls it. What was just run shows: on the machine picked when it is one of those run on, else on the
 // first of them. A machine that refuses a command says so in a sub item of its own; one whose tm is
@@ -361,6 +366,19 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   const clear = () => {
     setPrompt("");
     setMenu({ off: false, index: 0 });
+  };
+  // A prompt typed in the box under the right side: run on the machine picked alone, with the files
+  // dropped on it; the run shows above the box. Resolves to whether it was taken (the box empties then).
+  const runOnSel = async (text, files) => {
+    if (!sel || !text.trim()) return false;
+    const keys = files.length ? await onUpload(files) : [];
+    if (!keys) return false;
+    const started = await onRun(sel.name, text, keys);
+    if (!started) return false;
+    stick.current = true;
+    setSelected({ machine: sel.name, key: null });
+    setCommandOpen(false);
+    return true;
   };
   const run = async () => {
     if (!canRun) return;
@@ -631,6 +649,12 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                         return onContinue(shown.run, text, files, after);
                       }}
                     />
+                  </div>
+                )}
+                {/* at the very bottom, for a machine that runs Claude Code: a prompt for this machine alone */}
+                {sel && sel.linked && sel.runner && onRun && (
+                  <div className={styles.foot} data-machine="true">
+                    <Continue key={sel.name} withAfter={false} placeholder={t("machines.machinePromptHint", { name: sel.name })} label={t("machines.machinePrompt", { name: sel.name })} onSend={runOnSel} />
                   </div>
                 )}
               </div>

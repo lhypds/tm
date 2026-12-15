@@ -508,6 +508,8 @@
     "continue": "Continue the conversation",
     "continueHint": "Continue this conversation. Enter sends; ⌘ / ctrl + enter makes a new line. Drop files or images here to give them with it.",
     "removeFile": "Take {{name}} back",
+    "machinePrompt": "Run on {{name}} only",
+    "machinePromptHint": "A prompt for Claude on {{name}} only. Enter runs it; ⌘ / ctrl + enter makes a new line. Drop files or images here to give them with it.",
     "commandDone": "done",
     "commandFailed": "failed (exit {{code}})",
     "commandLost": "no more output",

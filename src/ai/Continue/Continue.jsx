@@ -17,7 +17,12 @@ import styles from "./continue.module.css";
 // whether it was taken: the box and the list are emptied then, the ticks stay). The files go into the
 // folder of that turn, in the run's own (see ai/session.js continueRun), and Claude is told to read
 // them. Files alone can be sent, with nothing typed.
-export default function Continue({ after: given = null, onSend }) {
+//
+// The same box is, under the Machine runs dialog's right side, the one for a prompt to run on that
+// machine alone: `withAfter` false leaves the checkboxes out (a run on no task has no changes to
+// commit; onSend(text, files) then), and `placeholder` and `label` say what the box is for, instead
+// of continuing the conversation.
+export default function Continue({ after: given = null, withAfter = true, placeholder, label, onSend }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [files, setFiles] = useState([]); // the Files to give with the message
@@ -31,7 +36,7 @@ export default function Continue({ after: given = null, onSend }) {
     if (busy || (!text.trim() && !files.length)) return;
     setBusy(true);
     try {
-      if (await onSend(text, files, after)) {
+      if (await (withAfter ? onSend(text, files, after) : onSend(text, files))) {
         setText("");
         setFiles([]);
       }
@@ -68,9 +73,9 @@ export default function Continue({ after: given = null, onSend }) {
       <TextArea
         value={text}
         className={styles.continue}
-        placeholder={t("machines.continueHint")}
+        placeholder={placeholder ?? t("machines.continueHint")}
         minHeight={68}
-        aria-label={t("machines.continue")}
+        aria-label={label ?? t("machines.continue")}
         disabled={busy}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
@@ -87,18 +92,23 @@ export default function Continue({ after: given = null, onSend }) {
           }
         }}
       />
-      {/* under the box: what to do after, and at its right the files given */}
-      <div className={styles.under}>
-        <div className={styles.after}>
-          <Checkbox checked={after === "push"} disabled={busy} onChange={(on) => setAfter(on ? "push" : null)}>
-            {t("ai.afterPush")}
-          </Checkbox>
-          <Checkbox checked={after === "pr"} disabled={busy} onChange={(on) => setAfter(on ? "pr" : null)}>
-            {t("ai.afterPr")}
-          </Checkbox>
+      {/* under the box: what to do after, and at its right the files given (the files alone, when
+          there is nothing to do after: the row is left out while there is none) */}
+      {(withAfter || files.length > 0) && (
+        <div className={styles.under}>
+          {withAfter && (
+            <div className={styles.after}>
+              <Checkbox checked={after === "push"} disabled={busy} onChange={(on) => setAfter(on ? "push" : null)}>
+                {t("ai.afterPush")}
+              </Checkbox>
+              <Checkbox checked={after === "pr"} disabled={busy} onChange={(on) => setAfter(on ? "pr" : null)}>
+                {t("ai.afterPr")}
+              </Checkbox>
+            </div>
+          )}
+          <Given files={files} busy={busy} onRemove={(i) => setFiles((old) => old.filter((_, k) => k !== i))} />
         </div>
-        <Given files={files} busy={busy} onRemove={(i) => setFiles((old) => old.filter((_, k) => k !== i))} />
-      </div>
+      )}
     </div>
   );
 }
