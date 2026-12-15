@@ -13,7 +13,7 @@ and `tm run` hands to Claude Code with the task text and the list of the attachm
 and the `.claude_<time>` folders, one per run of Claude Code started from the web UI, written when the run is over:  
 `run.json` (the run and its transcript), `task.txt` and `prompt.txt` (the task and its prompt as they were) and  
 `transcript.md` (the same run, to read). The files dropped under the prompt in the web UI, to give with a run, are in that  
-run's folder too, written as it starts.  
+run's folder too, written as it starts. A run started from the web UI empties the task's `prompt.txt` as it begins (`tm run` leaves it).  
 They are not attachments, and are synced with the task, so the web UI's run button shows the last run wherever the task is.
 
 File example:

@@ -48,7 +48,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { TASK_FILE, PROMPT_FILE } = require('../utils/task');
+const { TASK_FILE, PROMPT_FILE, clearPrompt } = require('../utils/task');
 const { appendLog } = require('../utils/logfile');
 const { q, samePath, describeRun, AFTER, afterOf } = require('./task');
 const record = require('./record');
@@ -253,6 +253,7 @@ const taskKey = (t) => `${t.work}/${t.repository || ''}/${t.rel}`;
 // the work is done ("push" or "pr", see ai/task.js), or nothing. `files` ([{ name, data: Buffer }])
 // are the files given with the run, dropped under the task's prompt: the run's record folder is made
 // at once, with them in it (ai/record.js beginRun), and claude is told where they are, to read them.
+// The task's prompt.txt is emptied once the run has begun: the run has its text.
 function startRun({ space, taskDir, taskRef, id = null, after = null, files = [] }) {
   const key = taskKey(taskRef);
   for (const r of runs.values()) {
@@ -278,7 +279,7 @@ function startRun({ space, taskDir, taskRef, id = null, after = null, files = []
     folder = rec.folder;
     d = describeRun(space, taskDir, after, rec.files.map(f => path.join(rec.dir, f)));
   }
-  return begin({
+  const run = begin({
     id: id || newId(),
     key,
     startedAt,
@@ -291,6 +292,12 @@ function startRun({ space, taskDir, taskRef, id = null, after = null, files = []
     files: { [TASK_FILE]: readText(path.join(taskDir, TASK_FILE)), [PROMPT_FILE]: d.prompt },  // the task's own files as they are, for the record
     input: d.text      // the first prompt claude was given, for the record
   });
+  try {
+    clearPrompt(taskDir, d.prompt);
+  } catch (e) {
+    log(run, `cannot empty the prompt.txt: ${e.message}`);
+  }
+  return run;
 }
 
 // Start Claude Code on this machine with `prompt` as it is, on no task (the web UI's Machines dialog):

@@ -167,7 +167,7 @@ Create a task in `dir`; the folder is named after the first line of `details`. 2
 Create a task in `dir` from the whole `task.txt` text. 201 `{ task }`.  
 
 `GET /api/task?work=&repository=&rel=`  
-One task, its files, its prompt and the records of its runs of Claude Code: `{ task, files, prompt, runs }`, each file  
+One task, its files, its prompt and the records of its runs of Claude Code: `{ task, files, prompt, lastPrompt, runs }`, `lastPrompt` the prompt its latest recorded run was given (or `null`), each file  
 `{ name, rel, isDir, isSubtask, size }` (`task.txt`, `prompt.txt` and dot files are not among them), `prompt` the text of  
 the task's `prompt.txt`, or `null` when it has none, and `runs` the records kept in the folder (its `.claude_<time>`  
 folders, see AI below), newest first, each a run as `GET /api/ai/runs` answers one, without `items`, plus `folder` (the  
@@ -264,7 +264,8 @@ folder, with the task folder readable either way, and the same first prompt as `
 that machine's runner, with the task's `task.txt` and `prompt.txt` as they are here (written there before the run when  
 they differ), and answered once the machine has started it (201) or refused (its error and status); 409 when the machine's  
 runner is not connected, or the folder was pushed without a machine id; 504 when the machine does not answer in 15 seconds  
-(60 with files, which go to the machine in the command).  
+(60 with files, which go to the machine in the command). Once the run has begun, the task's `prompt.txt` is emptied, here and on
+that machine; the run keeps its text.    
 
 `GET /api/ai/machines`  
 The machines Claude Code can be run on from here: `{ machines: [{ name, seenAt, online, runner, linked, port }] }`, as `GET /api/spaces`  

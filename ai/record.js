@@ -237,7 +237,7 @@ function readRecord(taskDir, folder) {
 }
 
 // The prompt.txt the latest run was given, as its record keeps it; null when the task has no record
-// or that run had none. The web UI greys the prompt while it is still that text, as one carried out.
+// or that run had none. The web UI shows it greyed while the prompt, emptied as the run began, is blank.
 function lastPrompt(taskDir) {
   const latest = listRecords(taskDir)[0];
   if (!latest) return null;

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { BrainIcon, CodeIcon, FolderIcon, TrashIcon } from "@components/icons";
-import Attachments from "@components/Attachments";
+import Attachments, { liveRun, lastPromptOf } from "@components/Attachments";
 import { RunButton, RunList } from "@ai";
 import { modKey, withKey } from "@utils/keys";
 import { Checkbox } from "@ui";
@@ -82,10 +82,7 @@ export default function TaskPanel({
   const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
   const hasPrompt = !!attachments.prompt?.trim(); // not while unread (undefined), without a file (null), or with a blank one
   const focusOf = (area) => !!task && focusKey === task.key && focusArea === area;
-  // The task's run when it is newer than its latest record (going, or over and not yet re-read): its
-  // prompt is the one carried out, greyed from the start of the run (see PromptText).
-  const latest = attachments.runs?.[0];
-  const live = run && (!latest || run.startedAt > latest.startedAt) ? run : null;
+  const live = liveRun(attachments, run);
 
   return (
     <div
@@ -223,7 +220,7 @@ export default function TaskPanel({
                   key={`prompt:${task.space.work}/${task.space.repository || ""}/${task.id}`}
                   task={task}
                   prompt={attachments.prompt}
-                  lastPrompt={live ? live.files?.["prompt.txt"] ?? null : attachments.lastPrompt}
+                  lastPrompt={lastPromptOf(attachments, run)}
                   lastRun={live ? live.id : attachments.runs?.[0]?.folder}
                   textRef={promptRef}
                   focus={focusOf("prompt")}
@@ -351,14 +348,15 @@ const PROMPT_SAVE_MS = 800;
 // over a blank prompt (nothing was typed); over one that had a text, it deletes the file.
 // `prompt` is the saved text, null for no file and undefined until the folder is read (the text is
 // empty until then, and takes what is read).
-// While the prompt is `lastPrompt`, the prompt.txt the latest run (`lastRun`, its id or its record's
-// folder) was given, going or over, it is carried out: the text is empty with the prompt as its placeholder, greyed, and
-// the file stays as it is when nothing is typed. Tab in the empty text takes the placeholder in as
-// typed; what is typed instead replaces the prompt once saved.
+// `lastPrompt` is the prompt.txt the latest run (`lastRun`, its id or its record's folder) was given,
+// going or over: carried out, and the file emptied as that run began. While the prompt is blank (or
+// still that text, a file from before it was emptied), the text is empty with it as its placeholder,
+// greyed. Tab in the empty text takes the placeholder in as typed, to run it again.
 function PromptText({ task, prompt, lastPrompt, lastRun, textRef, focus, onFocused, onFocus, onSave, onSubmit, onFiles }) {
   const ranOf = (p) => !!p?.trim() && p === lastPrompt;
   const [taken, setTaken] = useState(false); // the placeholder taken in by tab
   const ran = !taken && ranOf(prompt);
+  const last = ran || (prompt !== undefined && !prompt?.trim() && lastPrompt?.trim()) ? lastPrompt : undefined; // the placeholder
   const saved = ran ? "" : prompt ?? ""; // the file as the text shows it
   const [draft, setDraft] = useState(saved);
   const sent = useRef(null); // the text last saved, until the folder is re-read with it
@@ -440,7 +438,7 @@ function PromptText({ task, prompt, lastPrompt, lastRun, textRef, focus, onFocus
     <GridText
       ref={textRef}
       value={draft}
-      placeholder={ran ? prompt : undefined}
+      placeholder={last}
       onChange={(e) => type(e.target.value)}
       onFocus={onFocus}
       onFiles={onFiles}
@@ -454,10 +452,11 @@ function PromptText({ task, prompt, lastPrompt, lastRun, textRef, focus, onFocus
           submit();
         } else if (e.key === "Escape") {
           e.currentTarget.blur(); // saved by onBlur
-        } else if (e.key === "Tab" && ran && draft === "") {
+        } else if (e.key === "Tab" && !e.shiftKey && last && draft === "") {
           e.preventDefault();
           setTaken(true);
-          setDraft(prompt);
+          if (ran) setDraft(prompt); // the file has it already
+          else type(last);
         }
       }}
     />

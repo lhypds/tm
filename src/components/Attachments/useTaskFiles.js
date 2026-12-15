@@ -6,12 +6,24 @@ import { fileRows } from "@utils/task";
 
 const attachmentsOf = (files) => files.filter((f) => !f.isSubtask);
 
+// The task's run when it is newer than its latest record (going, or over and not yet re-read), else
+// null; and the prompt of its latest run, that one's or the latest record's: the one carried out,
+// shown greyed from the start of the run. `attachments` is the task's useTaskFiles.
+export const liveRun = (attachments, run) => {
+  const latest = attachments.runs?.[0];
+  return run && (!latest || run.startedAt > latest.startedAt) ? run : null;
+};
+export const lastPromptOf = (attachments, run) => {
+  const live = liveRun(attachments, run);
+  return live ? live.files?.["prompt.txt"] ?? null : attachments.lastPrompt;
+};
+
 // The attachments of one task folder, loaded while `rel` is set, with upload and delete (remove says
 // whether it deleted; asking first is the caller's, the app's delete popup),
 // and the task's prompt, its prompt.txt: `prompt` is undefined until the folder is read, null when
 // there is no file, else its text; savePrompt(text) writes it, a blank text too, and says whether it did;
 // savePrompt(null) removes the file.
-// `lastPrompt` is the prompt.txt the latest run was given (null: none), which the prompt is greyed while it still is. Also `runs`, the records of the task's runs of Claude Code kept in the folder
+// `lastPrompt` is the prompt.txt the latest run was given (null: none), shown greyed while the prompt, emptied as that run began, is blank. Also `runs`, the records of the task's runs of Claude Code kept in the folder
 // (newest first, each without its transcript, see api.getTask), and forgetRun(folder), which removes one.
 // `version` re-reads them when it changes (e.g. after the task list reloads); the files shown stay
 // until the fresh ones arrive, so nothing flickers. Another task (by work, repository and rel, not

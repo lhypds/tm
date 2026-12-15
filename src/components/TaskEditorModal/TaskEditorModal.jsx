@@ -102,6 +102,9 @@ function HeaderButton({ label, keys, dot, pressed, disabled, onClick, children }
 // hidden, "Save". The button is greyed out while the task's text is blank. For a new task the
 // prompt starts shown; for an existing one as it was last left (`promptDefault`, onPromptOpen(open)
 // keeps it), and shown whenever its prompt has text.
+// `lastPrompt` is the prompt an existing task's latest run was given (null: none), its prompt.txt
+// emptied as that run began: while the Prompt area is empty it shows there greyed, as its
+// placeholder, and tab takes it in as typed, to run it again.
 // A new task's button reads "Create", and "Create & Execute" with a prompt typed. A new task's text
 // can be left empty when its prompt is typed: Create then has Claude Code name the task from the
 // prompt first (POST /api/ai/title: a short title on the first line, a short description under it),
@@ -148,6 +151,7 @@ export default function TaskEditorModal({
   saving,
   keysRef,
   prompt: savedPromptText,
+  lastPrompt,
   promptDefault,
   onPromptOpen,
   files = [],
@@ -208,7 +212,9 @@ export default function TaskEditorModal({
   );
   const titleText = where ? `${heading} · ${where}` : heading;
   const savedText = task?.details ?? "";
-  const savedPrompt = (task && savedPromptText) || "";
+  // a prompt that still is the one run (a file from before it was emptied) counts as emptied
+  const savedPrompt = (task && savedPromptText !== lastPrompt && savedPromptText) || "";
+  const ranPrompt = (task && lastPrompt?.trim() && lastPrompt) || undefined;
   const [text, setText] = useState("");
   const [prompt, setPrompt] = useState("");
   const [promptOpen, setPromptOpen] = useState(false);
@@ -271,7 +277,7 @@ export default function TaskEditorModal({
     setPrompt((cur) => (cur === old ? savedPrompt : cur));
   }, [savedPrompt]);
 
-  const dirty = text !== savedText || (promptOpen && prompt !== savedPrompt) || pending.length > 0;
+  const dirty = text !== savedText || (promptOpen && prompt !== savedPrompt && prompt !== savedPromptText) || pending.length > 0;
   // the files to give with the next run: the page's for an existing task, the dialog's own for a new one
   const givenFiles = task ? taskPromptFiles : promptPending;
   const setGivenFiles = (list) => (task ? onPromptFiles?.(list) : setPromptPending(list));
@@ -558,11 +564,17 @@ export default function TaskEditorModal({
               ref={promptRef}
               className={styles.text}
               value={prompt}
+              placeholder={ranPrompt}
               data-selected={chosen === "prompt"}
               data-over={over === "prompt" && promptOpen}
               onFocus={() => choose("prompt")}
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
+                if (e.key === "Tab" && !e.shiftKey && !prompt && ranPrompt) {
+                  e.preventDefault();
+                  setPrompt(ranPrompt);
+                  return;
+                }
                 // cmd/ctrl+enter in the prompt: saved and executed, as r out of the text
                 if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return;
                 e.preventDefault();

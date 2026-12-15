@@ -19,6 +19,15 @@ function readPrompt(taskDirAbs) {
   }
 }
 
+// Empty the prompt.txt of a task folder once a run was started with it (`ran`, its text then): the
+// run keeps the text (its record has a copy), and the web UI shows it greyed. A prompt changed since
+// is left alone, as is a blank one. Returns whether it was emptied.
+function clearPrompt(taskDirAbs, ran) {
+  if (typeof ran !== 'string' || !ran.trim() || readPrompt(taskDirAbs) !== ran) return false;
+  fs.writeFileSync(path.join(taskDirAbs, PROMPT_FILE), '', 'utf8');
+  return true;
+}
+
 // A task's status is where its folder is: right in a folder of tasks it is todo, in that
 // folder's "done", "pending" or "aborted" folder it is done, pending or aborted.
 const STATUS_DIRS = ['done', 'pending', 'aborted'];
@@ -426,6 +435,7 @@ module.exports = {
   isSyncSkipped,
   TASK_FOLDER_RE,
   readPrompt,
+  clearPrompt,
   listDirOf,
   isTaskFolder,
   taskEntries,

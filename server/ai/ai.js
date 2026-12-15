@@ -74,7 +74,7 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 
-const { TASK_FILE, PROMPT_FILE, readPrompt, readTaskDir } = require('../../utils/task');
+const { TASK_FILE, PROMPT_FILE, readPrompt, clearPrompt, readTaskDir } = require('../../utils/task');
 const { isDirectory, spaceOf, spacesOf, taskDirIn, titleOf, afterOf, buildFreePrompt, cwdOf } = require('../../ai/task');
 const session = require('../../ai/session');
 const remote = require('../../ai/remote');
@@ -121,8 +121,9 @@ function eventStream(req, res, onClose) {
 // online, runner }, see index.js), null when unknown. `machine` is this machine's name, for the records
 // of its runs (MACHINE_ID; the hostname when not given). `machines()` lists the machines that sync with
 // this server, [{ name, seenAt, online }] (server/sync.js allMachines), for GET /api/ai/machines, and
-// `forgetMachine(name)` forgets one of them (server/sync.js forgetMachine).
-function createAiApp({ config, logFile, machine, locate = () => ({ remote: false, machine: null }), machines = () => [], forgetMachine = () => {} }) {
+// `forgetMachine(name)` forgets one of them (server/sync.js forgetMachine). `synced(what, space, abs)`
+// tells the sync of a write to a pushed copy (see index.js).
+function createAiApp({ config, logFile, machine, locate = () => ({ remote: false, machine: null }), machines = () => [], forgetMachine = () => {}, synced = () => () => {} }) {
   // the runs are kept on disk: this machine's, those of the other machines, and the tm commands given to them
   const runsDir = path.join(DEFAULT_DATA_DIR, 'runs');
   session.configure({ logFile, machine, runsDir: path.join(runsDir, 'server') });
@@ -212,6 +213,14 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     if (!target) throw httpError(400, `"${asked}" does not sync this folder.`);
     const run = await remote.startRun({ machine: target.name, task, taskDir, files, after, given, window: !onHere(body, target.name) });
     letGo(keys);
+    // Started there, where the prompt.txt is emptied too (session.startRun): this copy as well. The
+    // run is going whatever comes of it.
+    try {
+      const edited = synced('edition', space, path.join(taskDir, PROMPT_FILE));
+      if (clearPrompt(taskDir, files[PROMPT_FILE])) edited();
+    } catch (e) {
+      console.error(`Cannot empty the prompt.txt of ${rel}: ${e.message}`);
+    }
     res.status(201).json({ run: remote.publicRun(run, true) });
   });
 

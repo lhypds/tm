@@ -183,11 +183,19 @@
 .rightHead {
   flex: none;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   padding: 8px 12px;
   border-bottom: var(--line) solid var(--soft-line);
+}
+
+.rightText {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .rightName {
@@ -225,23 +233,9 @@
   }
 }
 
-/* Stop a run still going: a small square after its state, as a run's remove is (RunList). */
+/* Stop the run going, at the right end of the head: a button as the run dialog's. */
 .stop {
   flex: none;
-  display: inline-flex;
-  padding: 2px;
-  border: none;
-  background: none;
-  color: var(--muted);
-}
-
-.stop:hover {
-  color: var(--err);
-}
-
-.stop svg {
-  width: 10px;
-  height: 10px;
 }
 
 /* The one thing run that is picked, as a terminal's screen: a run of Claude with its transcript, or

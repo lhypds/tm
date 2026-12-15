@@ -45,7 +45,7 @@ import { ALL_MONTHS, inPeriod, taskMonths, monthLabel, previewKind, flattenTasks
 import { groupWorksByOrigin, runName, runId, ambiguousRunNames } from "@utils/works";
 import { copyText } from "@utils/clipboard";
 import { findUrls } from "@utils/links";
-import { useTaskFiles } from "@components/Attachments";
+import { useTaskFiles, lastPromptOf } from "@components/Attachments";
 import { RunModal, MachinesModal, RunOnModal, useRuns } from "@ai";
 import { getMachines, analyzeLink, analyzeFile } from "@ai/api";
 import { findHere, getHere, getHereUrl, useHere, isLocalPage } from "@utils/here";
@@ -862,6 +862,7 @@ export default function Home({ all = false }) {
     setStarting(false);
     if (!ok) return closeRun();
     if (promptFilesRef.current[task.key] === files) putPromptFiles(task.key, null);
+    setLoads((n) => n + 1); // its prompt.txt was emptied as the run began
   };
   // Pressed on a task whose folder two machines sync, the run button opens the run's dialog and, in
   // front of it, asks which one runs the task (`pickRun`: the task, the machines, and the one of them
@@ -2752,6 +2753,7 @@ export default function Home({ all = false }) {
         saving={saving}
         keysRef={editorKeys}
         prompt={peekAttachments.prompt}
+        lastPrompt={lastPromptOf(peekAttachments, ai.runFor(peekTask))}
         promptDefault={peekPromptOpen}
         onPromptOpen={setPeekPromptOpen}
         files={creating ? [] : peekFiles}

@@ -76,7 +76,9 @@ function readPicked() {
 //
 // On the right the machine picked, its head: the folder the run shown works in there (its `cwd`;
 // the machine's name while no run of Claude is shown), and under it, for a machine that takes the /
-// commands only, that it does. Then, after a click on the machine's own row and to begin with, the
+// commands only, that it does; at the head's right end, staying there as the side scrolls, a stop
+// button while Claude goes: for the run shown, or, with the list shown, the machine's only run going
+// (none while several go there: which one is picked on the left). Then, after a click on the machine's own row and to begin with, the
 // list of everything run on it that the server has, newest first, one a row: when, what, and how it
 // went (its input), and under it, in grey and three lines at most, its final output: the last text
 // Claude wrote in the run, or what the command printed; a click on a row unfolds it in place, its input and its
@@ -84,7 +86,7 @@ function readPicked() {
 // behind its sub item on the left). A click on a machine's row
 // does not tick it: only its box does. Else one
 // thing run on it, never several: the sub item clicked, or what was just run. Its line says when and what, with how it
-// goes at its right end; a run going has a stop button there (onStop(run)); a click on a run's line
+// goes at its right end (the head's button stops it: onStop(run)); a click on a run's line
 // shows under it, in grey, the command line Claude Code was started with (the run's `command`: the
 // binary's path and its arguments), a click again hides it. Under a command's line,
 // what it prints as it prints it, as the terminal there does. Under a run's line, its transcript as
@@ -319,6 +321,9 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   // The head's rows, for the run shown: the folder it works in (else the machine's name), and, for a
   // machine that takes the / commands only, that it does.
   const shownCwd = (shown?.kind === "run" && shown.run.cwd) || "";
+  // The run the head's stop button stops.
+  const selGoing = runsOf[selName] || [];
+  const stoppable = shown ? (shown.kind === "run" && isGoing(shown.run) ? shown.run : null) : selGoing.length === 1 ? selGoing[0] : null;
   const headNote = sel && sel.linked && !sel.runner ? t("machines.commandsOnly") : "";
   // The side follows its end, whatever grew (a transcript grows with every word), until scrolled up:
   // a wheel up lets go of the end at once, however small (a position a few pixels from the end would
@@ -546,13 +551,30 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
               <div className={styles.right}>
                 {sel && (
                   <div className={styles.rightHead} onWheel={(e) => scrollWith(outRef.current, e)}>
-                    <span className={styles.rightName} title={shownCwd || sel.name}>
-                      {shownCwd || sel.name}
-                    </span>
-                    {headNote && (
-                      <span className={`muted ${styles.rightStatus}`} title={headNote}>
-                        {headNote}
+                    <div className={styles.rightText}>
+                      <span className={styles.rightName} title={shownCwd || sel.name}>
+                        {shownCwd || sel.name}
                       </span>
+                      {headNote && (
+                        <span className={`muted ${styles.rightStatus}`} title={headNote}>
+                          {headNote}
+                        </span>
+                      )}
+                    </div>
+                    {stoppable && (
+                      <button
+                        type="button"
+                        className={`btn ${styles.stop}`}
+                        tabIndex={-1}
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          onStop(stoppable);
+                        }}
+                        title={t("ai.stop")}
+                        aria-label={t("ai.stop")}
+                      >
+                        <StopIcon />
+                      </button>
                     )}
                   </div>
                 )}
@@ -616,18 +638,6 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                         <span className={styles.entryState} data-tone={about(shown).tone} title={shown.run?.error || ""}>
                           {about(shown).text}
                         </span>
-                        {shown.kind === "run" && isGoing(shown.run) && (
-                          <button
-                            type="button"
-                            className={styles.stop}
-                            tabIndex={-1}
-                            onClick={() => onStop(shown.run)}
-                            title={t("ai.stop")}
-                            aria-label={t("ai.stop")}
-                          >
-                            <StopIcon />
-                          </button>
-                        )}
                       </div>
                       {shown.kind === "run" && commandOpen && shown.run.command && <pre className={styles.entryInput}>{shown.run.command}</pre>}
                       {shown.kind === "run" && (

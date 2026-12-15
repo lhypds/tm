@@ -1190,7 +1190,8 @@ app.use(createAiApp({
     return { remote: machines.length > 0, machine: runMachine(machines), machines };
   },
   machines: () => syncApp.allMachines(),
-  forgetMachine: (name) => syncApp.forgetMachine(name)
+  forgetMachine: (name) => syncApp.forgetMachine(name),
+  synced
 }));
 
 app.use('/api', (req, res) => { throw new HttpError(404, 'Unknown API route.'); });
