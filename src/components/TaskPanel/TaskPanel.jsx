@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { BrainIcon, CodeIcon, FolderIcon, TrashIcon } from "@components/icons";
 import Attachments, { liveRun, lastPromptOf } from "@components/Attachments";
-import { RunButton, RunList } from "@ai";
+import { RunButton, RunList, PromptTools } from "@ai";
 import { modKey, withKey } from "@utils/keys";
 import { Checkbox } from "@ui";
 import styles from "./panel.module.css";
@@ -76,6 +76,7 @@ export default function TaskPanel({
   const { t } = useTranslation();
   const textRef = useRef(null);
   const promptRef = useRef(null);
+  const promptSubmit = useRef(null); // the prompt's submit (see PromptText)
   const promptRegion = useRef(null); // the prompt's part: files dropped on it go with the next run
   const [over, setOver] = useState(false); // false, or what files dragged over the panel would be dropped on: "task" or "prompt"
   const onPrompt = (e) => !!promptRegion.current?.contains(e.target);
@@ -223,6 +224,7 @@ export default function TaskPanel({
                   lastPrompt={lastPromptOf(attachments, run)}
                   lastRun={live ? live.id : attachments.runs?.[0]?.folder}
                   textRef={promptRef}
+                  submitRef={promptSubmit}
                   focus={focusOf("prompt")}
                   onFocused={onFocused}
                   onFocus={() => onSection("prompt")}
@@ -244,7 +246,8 @@ export default function TaskPanel({
                   onRemovePending={(i) => onPromptFiles(promptFiles.filter((_, j) => j !== i))}
                   onPreview={onPreview}
                 />
-                {/* what to do with the changes after the work: one of the two, or neither */}
+                {/* what to do with the changes after the work: one of the two, or neither; at the
+                    right end the model and enter, which runs the prompt as cmd/ctrl+enter does */}
                 <div className={styles.after}>
                   <Checkbox className={styles.afterCheck} checked={after === "push"} onChange={(on) => onAfter(on ? "push" : null)}>
                     {t("ai.afterPush")}
@@ -252,6 +255,7 @@ export default function TaskPanel({
                   <Checkbox className={styles.afterCheck} checked={after === "pr"} onChange={(on) => onAfter(on ? "pr" : null)}>
                     {t("ai.afterPr")}
                   </Checkbox>
+                  <PromptTools disabled={!!noRunner && !(run && (run.status === "running" || run.status === "queued"))} onSubmit={() => promptSubmit.current?.()} />
                 </div>
                 {over === "prompt" && <div className={styles.dropOverlay} />}
                 {attachments.runs?.length > 0 && <RunList className={styles.files} runs={attachments.runs} selectedFolder={selectedRun} onOpen={(r) => onRun(task, r.folder)} onRemove={onForgetRun} />}
@@ -352,7 +356,8 @@ const PROMPT_SAVE_MS = 800;
 // going or over: carried out, and the file emptied as that run began. While the prompt is blank (or
 // still that text, a file from before it was emptied), the text is empty with it as its placeholder,
 // greyed. Tab in the empty text takes the placeholder in as typed, to run it again.
-function PromptText({ task, prompt, lastPrompt, lastRun, textRef, focus, onFocused, onFocus, onSave, onSubmit, onFiles }) {
+// `submitRef` is given its submit, for the enter under the prompt (see PromptTools in the panel).
+function PromptText({ task, prompt, lastPrompt, lastRun, textRef, submitRef, focus, onFocused, onFocus, onSave, onSubmit, onFiles }) {
   const ranOf = (p) => !!p?.trim() && p === lastPrompt;
   const [taken, setTaken] = useState(false); // the placeholder taken in by tab
   const ran = !taken && ranOf(prompt);
@@ -412,6 +417,7 @@ function PromptText({ task, prompt, lastPrompt, lastRun, textRef, focus, onFocus
     if (!(draft.trim() || (ran && draft === ""))) return;
     save().then((ok) => ok && onSubmit());
   }
+  if (submitRef) submitRef.current = submit;
 
   // The save as of the last render, for the timer and for leaving with one waiting.
   const saveRef = useRef(save);

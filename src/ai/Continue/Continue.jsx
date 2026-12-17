@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Checkbox, TextArea } from "@ui";
 import { XIcon } from "@components/icons";
+import PromptTools from "../PromptTools";
 import styles from "./continue.module.css";
 
 // Under a run's transcript, at the bottom of the run dialog and of the Machine runs dialog's right
@@ -22,6 +23,9 @@ import styles from "./continue.module.css";
 // machine alone: `withAfter` false leaves the checkboxes out (a run on no task has no changes to
 // commit; onSend(text, files) then), and `placeholder` and `label` say what the box is for, instead
 // of continuing the conversation.
+//
+// Under the box, at the right end of that row: the model Claude is run with, and an enter button
+// that sends (see PromptTools).
 export default function Continue({ after: given = null, withAfter = true, placeholder, label, onSend }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
@@ -92,23 +96,22 @@ export default function Continue({ after: given = null, withAfter = true, placeh
           }
         }}
       />
-      {/* under the box: what to do after, and at its right the files given (the files alone, when
-          there is nothing to do after: the row is left out while there is none) */}
-      {(withAfter || files.length > 0) && (
-        <div className={styles.under}>
-          {withAfter && (
-            <div className={styles.after}>
-              <Checkbox checked={after === "push"} disabled={busy} onChange={(on) => setAfter(on ? "push" : null)}>
-                {t("ai.afterPush")}
-              </Checkbox>
-              <Checkbox checked={after === "pr"} disabled={busy} onChange={(on) => setAfter(on ? "pr" : null)}>
-                {t("ai.afterPr")}
-              </Checkbox>
-            </div>
-          )}
-          <Given files={files} busy={busy} onRemove={(i) => setFiles((old) => old.filter((_, k) => k !== i))} />
-        </div>
-      )}
+      {/* under the box: what to do after, at its right the files given, and at the right end the
+          model and enter */}
+      <div className={styles.under}>
+        {withAfter && (
+          <div className={styles.after}>
+            <Checkbox checked={after === "push"} disabled={busy} onChange={(on) => setAfter(on ? "push" : null)}>
+              {t("ai.afterPush")}
+            </Checkbox>
+            <Checkbox checked={after === "pr"} disabled={busy} onChange={(on) => setAfter(on ? "pr" : null)}>
+              {t("ai.afterPr")}
+            </Checkbox>
+          </div>
+        )}
+        <Given files={files} busy={busy} onRemove={(i) => setFiles((old) => old.filter((_, k) => k !== i))} />
+        <PromptTools disabled={busy || (!text.trim() && !files.length)} onSubmit={send} />
+      </div>
     </div>
   );
 }

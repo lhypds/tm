@@ -11,6 +11,7 @@ import { duration } from "../duration";
 import { isGoing } from "../useRuns";
 import { RunItems } from "../RunModal/RunModal";
 import Continue, { Given } from "../Continue";
+import PromptTools from "../PromptTools";
 import styles from "./machines.module.css";
 
 const REFRESH_MS = 5000; // how often the machines are asked for while the dialog is open
@@ -467,7 +468,11 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                   }
                 }}
               />
-              <Given files={given} busy={busy} onRemove={(i) => setGiven((old) => old.filter((_, k) => k !== i))} />
+              {/* under it: the files given, and at the right end the model and enter */}
+              <div className={styles.under}>
+                <Given files={given} busy={busy} onRemove={(i) => setGiven((old) => old.filter((_, k) => k !== i))} />
+                <PromptTools disabled={!canRun} onSubmit={run} />
+              </div>
               {options.length > 0 && (
                 <ul className={styles.commands} role="listbox">
                   {options.map((c, i) => (

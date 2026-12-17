@@ -21,10 +21,10 @@
 }
 
 /* Under the box, on one line: the two checkboxes saying what Claude does with its changes after this
-   turn, and at their right the files given with the message. */
+   turn, at their right the files given with the message, and at the right end the model and enter. */
 .under {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 4px 16px;
   min-width: 0;
 }

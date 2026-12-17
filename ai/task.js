@@ -215,6 +215,13 @@ function afterOf(after) {
   return typeof after === 'string' && Object.prototype.hasOwnProperty.call(AFTER, after) ? after : null;
 }
 
+// `model` as given (by the API, say): the model claude is run with (an alias, "opus", or a model id,
+// "claude-opus-5-5", as `claude --model` takes it), when it looks like one; else null, claude's own
+// default.
+function modelOf(model) {
+  return typeof model === 'string' && /^[A-Za-z0-9][\w.\-[\]]{0,63}$/.test(model) ? model : null;
+}
+
 // The first prompt for claude: what to do, the task text, the prompt text, where the files are, and
 // what to do with the changes after (`after`: a key of AFTER, or null). A blank prompt.txt (the web UI
 // makes one as the prompt is opened) counts as none: the task text is what to do. `attached` are the
@@ -319,6 +326,7 @@ module.exports = {
   listFiles,
   AFTER,
   afterOf,
+  modelOf,
   buildPrompt,
   buildFreePrompt,
   cwdOf,

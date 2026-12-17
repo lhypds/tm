@@ -213,23 +213,25 @@ function fail(run, error) {
 // `window` false asks the machine to open no terminal window for the run (asked by a browser on that
 // very machine, see server/ai/ai.js), as does `window` in startPrompt. `given` ([{ name, data: Buffer }])
 // are the files given with the run (dropped under the prompt), which go to the machine in the
-// command (base64), to be written into the run's record folder there.
-async function startRun({ machine, task, taskDir, files, after = null, window = true, given = [] }) {
+// command (base64), to be written into the run's record folder there. `model` is the model claude is
+// run with there (null: its default; see session.startRun).
+async function startRun({ machine, task, taskDir, files, after = null, model = null, window = true, given = [] }) {
   if (!isConnected(machine)) throw notConnected(machine);
   for (const r of runs.values()) {
     if (r.task.key === task.key && (r.status === 'running' || r.status === 'queued')) throw httpError(409, 'Claude Code is already running on this task.');
   }
   const id = newId();
   const sent = given.map(f => ({ name: f.name, data: f.data.toString('base64') }));
-  return queue({ id, machine, task, taskDir, after, files }, { type: 'run', run: id, work: task.work, repository: task.repository, rel: task.rel, files, after, ...(sent.length ? { given: sent } : {}), ...(window ? {} : { window: false }) }, sent.length ? CONTINUE_MS : ACK_MS);
+  return queue({ id, machine, task, taskDir, after, use: model, files }, { type: 'run', run: id, work: task.work, repository: task.repository, rel: task.rel, files, after, ...(model ? { model } : {}), ...(sent.length ? { given: sent } : {}), ...(window ? {} : { window: false }) }, sent.length ? CONTINUE_MS : ACK_MS);
 }
 
 // Ask `machine` to run Claude Code with `prompt` as it is, on no task, in its user's home folder (the
 // web UI's Machines dialog; see session.startPrompt, whose run this one is shaped as while queued).
 // With `work` (and `repository`), the prompt runs in that space's folder there instead (the new task
 // dialog's Execute), under `title`, with `after` what its text ends with.
-// `given` as in startRun: the files given with the prompt, written into the run's own folder there.
-async function startPrompt({ machine, prompt, title = '', work = '', repository = '', after = null, window = true, given = [] }) {
+// `given` and `model` as in startRun: the files given with the prompt, written into the run's own
+// folder there, and the model it is run with.
+async function startPrompt({ machine, prompt, title = '', work = '', repository = '', after = null, model = null, window = true, given = [] }) {
   if (!isConnected(machine)) throw notConnected(machine);
   const text = String(prompt || '').trim();
   if (!text) throw httpError(400, 'Missing prompt.');
@@ -237,7 +239,7 @@ async function startPrompt({ machine, prompt, title = '', work = '', repository 
   const first = String(title || '').trim() || text.split(/\r?\n/)[0].trim();
   const task = { work, repository, rel: '', id: '', title: first.length > TITLE_MAX ? `${first.slice(0, TITLE_MAX)}...` : first, key: `${FREE_KEY}${id}`, free: true };
   const sent = given.map(f => ({ name: f.name, data: f.data.toString('base64') }));
-  return queue({ id, machine, task, taskDir: null, after, files: { [PROMPT_FILE]: text } }, { type: 'prompt', run: id, prompt: text, ...(work ? { work, repository, title: first, after } : {}), ...(sent.length ? { given: sent } : {}), ...(window ? {} : { window: false }) }, sent.length ? CONTINUE_MS : ACK_MS);
+  return queue({ id, machine, task, taskDir: null, after, use: model, files: { [PROMPT_FILE]: text } }, { type: 'prompt', run: id, prompt: text, ...(work ? { work, repository, title: first, after } : {}), ...(model ? { model } : {}), ...(sent.length ? { given: sent } : {}), ...(window ? {} : { window: false }) }, sent.length ? CONTINUE_MS : ACK_MS);
 }
 
 // A run asked of its machine with `cmd`: here as `queued` until the machine starts it, forgotten when
@@ -284,12 +286,12 @@ async function answerRun(id, pendingId, body) {
 // Go on with a run that is over, on its machine (see session.continueRun): `prompt` is the next
 // message of its conversation, `files` ([{ name, data: Buffer }]) what was dropped with it, which
 // go to the machine in the command (base64), to be written into the turn's folder there, and `after`
-// what Claude does with its changes once done ("push", "pr" or null).
-async function continueRun(id, prompt, files = [], after = null) {
+// what Claude does with its changes once done ("push", "pr" or null), `model` the model the turn is run with.
+async function continueRun(id, prompt, files = [], after = null, model = null) {
   const run = getRun(id);
   if (run.status === 'queued') throw httpError(409, 'This run has not started yet.'); // running: the machine keeps the message for the next turn
   const sent = files.map(f => ({ name: f.name, data: f.data.toString('base64') }));
-  await command(run.machine, { type: 'continue', run: id, prompt: String(prompt || ''), files: sent, after }, CONTINUE_MS);
+  await command(run.machine, { type: 'continue', run: id, prompt: String(prompt || ''), files: sent, after, ...(model ? { model } : {}) }, CONTINUE_MS);
   return runs.get(id) || run;
 }
 

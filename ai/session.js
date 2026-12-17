@@ -50,7 +50,7 @@ const path = require('path');
 
 const { TASK_FILE, PROMPT_FILE, clearPrompt } = require('../utils/task');
 const { appendLog } = require('../utils/logfile');
-const { q, samePath, describeRun, AFTER, afterOf } = require('./task');
+const { q, samePath, describeRun, AFTER, afterOf, modelOf } = require('./task');
 const record = require('./record');
 const { createStore, recent } = require('./store');
 
@@ -94,8 +94,8 @@ function configure({ logFile: file, machine: name, runsDir = null }) {
 
 // What is kept of a run on disk: what tells it, and its transcript.
 function stored(run) {
-  const { id, key, task, cwd, taskDir, command, after, files, given, input, status, startedAt, endedAt, error, items, model, sessionId, cost, billed, folder } = run;
-  return { id, key, task, cwd, taskDir, command, after, files, given, input, status, startedAt, endedAt, error, items, model, sessionId, cost, billed, folder };
+  const { id, key, task, cwd, taskDir, command, after, use, files, given, input, status, startedAt, endedAt, error, items, model, sessionId, cost, billed, folder } = run;
+  return { id, key, task, cwd, taskDir, command, after, use, files, given, input, status, startedAt, endedAt, error, items, model, sessionId, cost, billed, folder };
 }
 
 // The runs kept on disk, read as the process starts, oldest first. One that was going is stopped: its
@@ -204,9 +204,9 @@ function summarizeTool(name, input) {
 // open them. `machine` is this machine: where the run is, as the runs of the other machines say
 // theirs (ai/remote.js).
 function publicRun(run, withItems = false) {
-  const { id, task, cwd, taskDir, command, status, startedAt, endedAt, error, model, sessionId, cost, billed, after, files, given, folder } = run;
+  const { id, task, cwd, taskDir, command, status, startedAt, endedAt, error, model, use, sessionId, cost, billed, after, files, given, folder } = run;
   const pending = run.pending ? { id: run.pending.id, kind: run.pending.kind, i: run.pending.i } : null;
-  return { id, machine, task, cwd, taskDir, command, status, startedAt, endedAt, error, pending, model, sessionId, cost, billed, after, files, given, folder, ...(withItems ? { items: run.items } : {}) };
+  return { id, machine, task, cwd, taskDir, command, status, startedAt, endedAt, error, pending, model, use, sessionId, cost, billed, after, files, given, folder, ...(withItems ? { items: run.items } : {}) };
 }
 
 function listRuns(withItems = false) {
@@ -253,8 +253,9 @@ const taskKey = (t) => `${t.work}/${t.repository || ''}/${t.rel}`;
 // the work is done ("push" or "pr", see ai/task.js), or nothing. `files` ([{ name, data: Buffer }])
 // are the files given with the run, dropped under the task's prompt: the run's record folder is made
 // at once, with them in it (ai/record.js beginRun), and claude is told where they are, to read them.
-// The task's prompt.txt is emptied once the run has begun: the run has its text.
-function startRun({ space, taskDir, taskRef, id = null, after = null, files = [] }) {
+// The task's prompt.txt is emptied once the run has begun: the run has its text. `model` is the
+// model claude is run with (see task.js modelOf), claude's own default when none.
+function startRun({ space, taskDir, taskRef, id = null, after = null, model = null, files = [] }) {
   const key = taskKey(taskRef);
   for (const r of runs.values()) {
     if (r.status === 'running' && r.key === key) throw httpError(409, 'Claude Code is already running on this task.');
@@ -289,6 +290,7 @@ function startRun({ space, taskDir, taskRef, id = null, after = null, files = []
     cwd: d.cwd,
     taskDir,
     after: d.after,    // "push", "pr" or null: what Claude was told to do with its changes after
+    use: modelOf(model),  // the model asked for, null for claude's default (`model` is the one it says it is)
     files: { [TASK_FILE]: readText(path.join(taskDir, TASK_FILE)), [PROMPT_FILE]: d.prompt },  // the task's own files as they are, for the record
     input: d.text      // the first prompt claude was given, for the record
   });
@@ -309,8 +311,8 @@ function startRun({ space, taskDir, taskRef, id = null, after = null, files = []
 // the task text typed, when there was one) and the `after` its prompt ends with (see ai/task.js).
 // `files` ([{ name, data: Buffer }]) are the files given with the prompt (dropped on the Machines
 // dialog's prompt): written into a .claude_<time> folder in the folder the run is kept in (as the
-// files of a turn are, see runDir), and claude is told where they are, to read them.
-function startPrompt({ prompt, id = null, cwd = os.homedir(), title = '', work = '', repository = '', after = null, files = [] }) {
+// files of a turn are, see runDir), and claude is told where they are, to read them. `model` as in startRun.
+function startPrompt({ prompt, id = null, cwd = os.homedir(), title = '', work = '', repository = '', after = null, model = null, files = [] }) {
   let text = String(prompt || '').trim();
   if (!text) throw httpError(400, 'Missing prompt.');
   if (id && runs.has(id)) throw httpError(409, `There is a run ${id} already.`);
@@ -340,6 +342,7 @@ function startPrompt({ prompt, id = null, cwd = os.homedir(), title = '', work =
     cwd,
     taskDir: null,
     after,
+    use: modelOf(model),
     files: { [PROMPT_FILE]: typed },
     input: text
   });
@@ -372,7 +375,7 @@ function begin(init) {
   runs.set(run.id, run);
   prune();
   emit('run', publicRun(run));
-  log(run, `start: ${run.task.free ? 'prompt' : run.task.id} ${run.task.title} in ${run.cwd} (${permissionMode()}${run.after ? `, after: ${run.after}` : ''})`);
+  log(run, `start: ${run.task.free ? 'prompt' : run.task.id} ${run.task.title} in ${run.cwd} (${permissionMode()}${run.after ? `, after: ${run.after}` : ''}${run.use ? `, model: ${run.use}` : ''})`);
   run.over = loop(run, run.input).catch(e => log(run, `loop: ${e.stack || e.message}`));
   return run;
 }
@@ -462,12 +465,14 @@ function runDir(run) {
 // run is running again, as when it began. Given while the run still goes, the message waits (its
 // item in the transcript says so, `queued`) and is the next turn as soon as this one is done; it is
 // dropped (`cancelled`) when the run is stopped or fails instead. 409 when the run has no session (it
-// failed before it had one), or while its task has another run going.
-function continueRun(id, prompt, files = [], after = null) {
+// failed before it had one), or while its task has another run going. `model` is the model this turn's
+// claude is run with (see startRun), the run's own from here on too.
+function continueRun(id, prompt, files = [], after = null, model = null) {
   const run = getRun(id);
   const given = (Array.isArray(files) ? files : []).filter(f => f && typeof f.name === 'string' && Buffer.isBuffer(f.data));
   const typed = String(prompt || '').trim();
   after = afterOf(after);
+  model = modelOf(model);
   if (!typed && !given.length) throw httpError(400, 'Missing prompt.');
   const going = run.status === 'running';
   if (!going && !run.sessionId) throw httpError(409, 'This run has no conversation to go on with.');
@@ -492,21 +497,22 @@ function continueRun(id, prompt, files = [], after = null) {
   const item = { type: 'user', text: typed, files: turn.files, folder: turn.folder, input: text };
   if (going) {
     const i = addItem(run, { ...item, queued: true });
-    (run.queue ||= []).push({ i, turn, text, after });
+    (run.queue ||= []).push({ i, turn, text, after, model });
     log(run, `queued: next turn (${turn.dir}${turn.files.length ? `: ${turn.files.join(', ')}` : ''})`);
     return run;
   }
-  startTurn(run, turn, text, after, addItem(run, item));
+  startTurn(run, turn, text, after, model, addItem(run, item));
   return run;
 }
 
 // The next turn of a run: Claude Code started again on its session with `text`, the message as
 // Claude gets it, `turn` its folder (see record.beginTurn), `after` what the run is told to do with its
-// changes from here on, `item` the index of the message's item in the transcript (the command line
-// the turn's claude is started with is kept on it, see spawnClaude). The run is running again, as
-// when it began.
-function startTurn(run, turn, text, after, item) {
+// changes from here on, `model` the model it is run with (null: claude's default), `item` the index
+// of the message's item in the transcript (the command line the turn's claude is started with is
+// kept on it, see spawnClaude). The run is running again, as when it began.
+function startTurn(run, turn, text, after, model, item) {
   run.after = after;
+  run.use = model;
   run.status = 'running';
   run.endedAt = null;
   run.error = null;
@@ -531,10 +537,10 @@ function nextTurn(run, status) {
   run.queue = [];
   if (!queue.length) return;
   if (status === 'done' && run.sessionId) {
-    const [{ i, turn, text, after }, ...rest] = queue;
+    const [{ i, turn, text, after, model }, ...rest] = queue;
     run.queue = rest;
     setItem(run, i, { queued: false });
-    startTurn(run, turn, text, after, i);
+    startTurn(run, turn, text, after, model, i);
     return;
   }
   for (const { i } of queue) setItem(run, i, { queued: false, cancelled: true });
@@ -574,6 +580,7 @@ async function loop(run, prompt, resume = null) {
     options: {
       cwd: run.cwd,
       ...(resume ? { resume } : {}),
+      ...(run.use ? { model: run.use } : {}),
       // the task folder, and for a turn of a run on no task its own folder, where the files given with it are
       additionalDirectories: [run.taskDir, run.turn && !run.taskDir ? run.turn.dir : null, run.givenDir].filter(d => d && !samePath(run.cwd, d)),
       permissionMode: mode,

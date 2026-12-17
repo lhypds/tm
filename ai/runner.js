@@ -37,7 +37,7 @@ const { TASK_FILE, PROMPT_FILE, TASK_FOLDER_RE, folderId, openFolder } = require
 const { newEvent } = require('../utils/calendar');
 const { openInCode } = require('../utils/editor');
 const { resolveConfig, DEFAULT_DATA_DIR } = require('../server/config');
-const { isDirectory, spaceOf, taskDirIn, taskDirsUnder, afterOf } = require('./task');
+const { isDirectory, spaceOf, taskDirIn, taskDirsUnder, afterOf, modelOf } = require('./task');
 const { deleteRecord } = require('./record');
 const { watchRuns } = require('./window');
 const { tmCommandOf, tmCommandLabel, startTmCommand, followTmCommand, lastTmCommand } = require('../utils/tmcommand');
@@ -267,7 +267,7 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
           if (cmd.window === false && cmd.run) noWindow.add(String(cmd.run));
           const written = writeFiles(taskDir, cmd.files);
           const given = (Array.isArray(cmd.given) ? cmd.given : []).map(f => ({ name: String(f?.name || ''), data: Buffer.from(String(f?.data || ''), 'base64') }));
-          const run = session.startRun({ id: String(cmd.run || '') || null, space, taskDir, taskRef: { work: space.work, repository: space.repository, rel: String(cmd.rel || '') }, after: afterOf(cmd.after), files: given });
+          const run = session.startRun({ id: String(cmd.run || '') || null, space, taskDir, taskRef: { work: space.work, repository: space.repository, rel: String(cmd.rel || '') }, after: afterOf(cmd.after), model: modelOf(cmd.model), files: given });
           log(`runner: run ${run.id}: ${run.task.id} ${run.task.title} in ${run.cwd}${made ? ' (task made here)' : ''}${written.length ? ` (${written.join(', ')} written)` : ''}`);
           break;
         }
@@ -276,12 +276,12 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
           if (cmd.window === false && cmd.run) noWindow.add(String(cmd.run));
           const inSpace = cmd.work ? { cwd: folderOf(cmd), work: String(cmd.work), repository: String(cmd.repository || ''), title: String(cmd.title || ''), after: afterOf(cmd.after) } : {};
           const given = (Array.isArray(cmd.given) ? cmd.given : []).map(f => ({ name: String(f?.name || ''), data: Buffer.from(String(f?.data || ''), 'base64') }));
-          const run = session.startPrompt({ id: String(cmd.run || '') || null, prompt: cmd.prompt, ...inSpace, files: given });
+          const run = session.startPrompt({ id: String(cmd.run || '') || null, prompt: cmd.prompt, ...inSpace, model: modelOf(cmd.model), files: given });
           log(`runner: run ${run.id}: prompt "${run.task.title}" in ${run.cwd}`);
           break;
         }
         case 'continue':
-          session.continueRun(String(cmd.run || ''), cmd.prompt, (Array.isArray(cmd.files) ? cmd.files : []).map(f => ({ name: String(f?.name || ''), data: Buffer.from(String(f?.data || ''), 'base64') })), afterOf(cmd.after));
+          session.continueRun(String(cmd.run || ''), cmd.prompt, (Array.isArray(cmd.files) ? cmd.files : []).map(f => ({ name: String(f?.name || ''), data: Buffer.from(String(f?.data || ''), 'base64') })), afterOf(cmd.after), modelOf(cmd.model));
           log(`runner: run ${cmd.run} gone on with`);
           break;
         case 'answer':

@@ -28,6 +28,16 @@
   height: 68px;
 }
 
+/* Under the prompt, on one line: the files given with it, and at the right end the model and enter
+   (see PromptTools). */
+.under {
+  display: flex;
+  align-items: center;
+  gap: 4px 16px;
+  min-width: 0;
+  margin-top: 4px;
+}
+
 /* Once run, the prompt is the placeholder of the emptied box (tab brings it back as text). */
 .prompt::placeholder {
   color: var(--muted);

@@ -6,6 +6,7 @@ import PathPicker from "./PathPicker";
 import { BrainIcon, CodeIcon, FolderIcon, TrashIcon } from "@components/icons";
 import { moveIndex, withKey } from "@utils/keys";
 import { nameTask } from "@ai/api";
+import PromptTools from "@ai/PromptTools";
 import styles from "./editor.module.css";
 
 const NO_FILES = [];
@@ -593,17 +594,22 @@ export default function TaskEditorModal({
               onRemovePending={(i) => setGivenFiles(givenFiles.filter((_, j) => j !== i))}
               onPreview={onPreview}
             />
-            {/* a new task's: what to do with the changes after the work, one of the two or neither */}
-            {!task && (
-              <div className={styles.after}>
-                <Checkbox checked={after === "push"} onChange={(on) => setAfter(on ? "push" : null)}>
-                  {t("ai.afterPush")}
-                </Checkbox>
-                <Checkbox checked={after === "pr"} onChange={(on) => setAfter(on ? "pr" : null)}>
-                  {t("ai.afterPr")}
-                </Checkbox>
-              </div>
-            )}
+            {/* a new task's: what to do with the changes after the work, one of the two or neither; at
+                the right end the model and enter, which saves and executes as cmd/ctrl+enter does
+                (see PromptTools) */}
+            <div className={styles.after}>
+              {!task && (
+                <>
+                  <Checkbox checked={after === "push"} onChange={(on) => setAfter(on ? "push" : null)}>
+                    {t("ai.afterPush")}
+                  </Checkbox>
+                  <Checkbox checked={after === "pr"} onChange={(on) => setAfter(on ? "pr" : null)}>
+                    {t("ai.afterPr")}
+                  </Checkbox>
+                </>
+              )}
+              <PromptTools disabled={!going && (busy || !execute || !!noRunner)} onSubmit={runNow} />
+            </div>
           </>
         )}
 

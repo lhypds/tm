@@ -5,12 +5,14 @@
 //   GET    /api/ai/runs              the runs, with their transcripts: { runs }
 //   POST   /api/ai/file              ?name=<file name>, the raw file as the body: a file to give with a run
 //                                    about to be started (dropped under a task's prompt); { key, name, size }
-//   POST   /api/ai/run               { work, repository?, rel, after?, machine?, here?, files? }: start Claude Code on that task; 201 { run }.
+//   POST   /api/ai/run               { work, repository?, rel, after?, model?, machine?, here?, files? }: start Claude Code on that task; 201 { run }.
 //                                    `files` are the keys of the files given with it (see above), written into
 //                                    the run's record folder (.claude_<time>) on the run's machine as it starts.
 //                                    `after` ("push" or "pr") is what Claude is told to do with its changes
-//                                    once done: commit and push, or a new branch and a pull request (see ai/task.js)
-//   POST   /api/ai/prompt            { work, repository?, prompt, text?, after?, machine? }: start Claude Code in that
+//                                    once done: commit and push, or a new branch and a pull request (see ai/task.js).
+//                                    `model` ("opus", "claude-opus-5-5"...) is the model claude is run with, its
+//                                    default when none; the routes below that start or go on with a run take it too
+//   POST   /api/ai/prompt            { work, repository?, prompt, text?, after?, model?, machine? }: start Claude Code in that
 //                                    space with the prompt, on no task and making none (the new task dialog's
 //                                    Execute); `text` is the task text typed there, given as context; 201 { run }
 //   POST   /api/ai/analyze           { url, work?, repository? } (JSON), or ?name=<file name>&work&repository
@@ -27,7 +29,7 @@
 //                                    empty). `text` is what was typed so far
 //   GET    /api/ai/machines         the machines Claude Code can be run on from here: { machines }
 //   DELETE /api/ai/machines/<name>   forget a machine: { ok }
-//   POST   /api/ai/machine/run       { machine, prompt, files? }: start Claude Code on that machine with the prompt as
+//   POST   /api/ai/machine/run       { machine, prompt, model?, files? }: start Claude Code on that machine with the prompt as
 //                                    it is, on no task, in its user's home folder; 201 { run }. `files` are the keys
 //                                    of the files given with it (POST /api/ai/file), written into the run's own
 //                                    folder there (a .claude_<time> in it), for Claude to read
@@ -38,7 +40,7 @@
 //   POST   /api/ai/runs/:id/stop     stop the run; { run }
 //   POST   /api/ai/runs/:id/file     ?name=<file name>, the raw file as the body: a file to give with the next
 //                                    message of that run; { key, name, size }. Held here until the message comes
-//   POST   /api/ai/runs/:id/continue { prompt, files?, after? }: go on with a run that is over, `prompt` the next message
+//   POST   /api/ai/runs/:id/continue { prompt, files?, after?, model? }: go on with a run that is over, `prompt` the next message
 //                                    of its conversation (Claude Code is started again on its session), `files`
 //                                    the keys of the files given with it (see above), which are written into
 //                                    the turn's folder on the run's machine, `after` ("push", "pr" or null) what
@@ -75,7 +77,7 @@ const crypto = require('crypto');
 const express = require('express');
 
 const { TASK_FILE, PROMPT_FILE, readPrompt, clearPrompt, readTaskDir } = require('../../utils/task');
-const { isDirectory, spaceOf, spacesOf, taskDirIn, titleOf, afterOf, buildFreePrompt, cwdOf } = require('../../ai/task');
+const { isDirectory, spaceOf, spacesOf, taskDirIn, titleOf, afterOf, modelOf, buildFreePrompt, cwdOf } = require('../../ai/task');
 const session = require('../../ai/session');
 const remote = require('../../ai/remote');
 const record = require('../../ai/record');
@@ -192,11 +194,12 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const taskDir = taskDirIn(space, rel);
     const taskRef = { work: space.work, repository: space.repository, rel };
     const after = afterOf(body.after);
+    const model = modelOf(body.model);
     const keys = Array.isArray(body.files) ? body.files.map(String) : [];
     const given = held(keys, '');
     const where = locate(space) || {};
     if (!where.remote) {
-      const run = session.startRun({ space, taskDir, taskRef, after, files: given });
+      const run = session.startRun({ space, taskDir, taskRef, after, model, files: given });
       letGo(keys);
       return res.status(201).json({ run: session.publicRun(run, true) });
     }
@@ -211,7 +214,7 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const asked = typeof body.machine === 'string' ? body.machine.trim() : '';
     const target = asked ? (where.machines || []).find(m => m.name === asked) : where.machine;
     if (!target) throw httpError(400, `"${asked}" does not sync this folder.`);
-    const run = await remote.startRun({ machine: target.name, task, taskDir, files, after, given, window: !onHere(body, target.name) });
+    const run = await remote.startRun({ machine: target.name, task, taskDir, files, after, model, given, window: !onHere(body, target.name) });
     letGo(keys);
     // Started there, where the prompt.txt is emptied too (session.startRun): this copy as well. The
     // run is going whatever comes of it.
@@ -234,7 +237,7 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const after = afterOf(body.after);
     const prompt = buildFreePrompt(body.prompt, text, after);
     const title = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)[0] || '';
-    const ref = { title, work: space.work, repository: space.repository, after };
+    const ref = { title, work: space.work, repository: space.repository, after, model: modelOf(body.model) };
     const where = locate(space) || {};
     if (!where.remote) {
       let cwd;
@@ -333,7 +336,7 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     if (typeof body.prompt !== 'string' || !body.prompt.trim()) throw httpError(400, 'Missing prompt.');
     // the files given with it: each machine run on gets them, so they are let go by themselves, in time
     const given = held(Array.isArray(body.files) ? body.files.map(String) : [], '');
-    const run = await remote.startPrompt({ machine: name, prompt: body.prompt, given, window: !onHere(body, name) });
+    const run = await remote.startPrompt({ machine: name, prompt: body.prompt, model: modelOf(body.model), given, window: !onHere(body, name) });
     res.status(201).json({ run: remote.publicRun(run, true) });
   });
 
@@ -364,8 +367,9 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const keys = Array.isArray(req.body?.files) ? req.body.files.map(String) : [];
     const files = held(keys, id);
     const after = afterOf(req.body?.after);
+    const model = modelOf(req.body?.model);
     if (!prompt.trim() && !files.length) throw httpError(400, 'Missing prompt.');
-    const run = remote.has(id) ? remote.publicRun(await remote.continueRun(id, prompt, files, after)) : session.publicRun(session.continueRun(id, prompt, files, after));
+    const run = remote.has(id) ? remote.publicRun(await remote.continueRun(id, prompt, files, after, model)) : session.publicRun(session.continueRun(id, prompt, files, after, model));
     letGo(keys);
     res.json({ run });
   });
