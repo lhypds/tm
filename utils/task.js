@@ -316,13 +316,22 @@ function removeIfEmptyStatusDir(dir) {
 // Rename a task folder. On Windows a folder something has open (a file in it open in a program, an
 // Explorer window or a terminal in it, a Claude run working in it) cannot be renamed: say so plainly.
 // Between two disks (a task moved to a space on another one) a rename cannot be done: the folder is
-// copied, then removed.
+// copied, then removed. The same when macOS refuses to take a folder out of iCloud Drive (~/Desktop
+// and ~/Documents can be in it) by a rename: EDEADLK, which Node has no name for, only its number.
+// A copy that fails is taken away again, the folder still being whole where it was.
 function renameFolder(from, to) {
   try {
     fs.renameSync(from, to);
   } catch (e) {
-    if (e.code === 'EXDEV') {
-      fs.cpSync(from, to, { recursive: true, errorOnExist: true, force: false });
+    const icloud = process.platform === 'darwin' && e.errno === -11;
+    // `to` is there already when only the case of the name changes: it is `from` itself, not to be copied
+    if ((e.code === 'EXDEV' || icloud) && !fs.existsSync(to)) {
+      try {
+        fs.cpSync(from, to, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+      } catch (err) {
+        fs.rmSync(to, { recursive: true, force: true });
+        throw err;
+      }
       fs.rmSync(from, { recursive: true, force: true });
       return;
     }
