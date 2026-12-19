@@ -113,9 +113,9 @@ function HeaderButton({ label, keys, dot, pressed, disabled, onClick, children }
 // prompt's head does the same at once, into the task's text (replacing what is there); while the
 // pointer is on it, and while it works, a dotted frame is drawn around the task's text, just outside
 // it, with a dotted line up to it from the brain: what it writes into (see Aim). Under its prompt
-// are two checkboxes, what Claude does with its changes once the work is done: "Commit & push"
-// (ticked as the dialog opens) and "Create PR", one or the other or neither; onSave gets it as
-// `after` ("push", "pr" or null). With a prompt typed there is also "Execute", beside the button:
+// are three checkboxes, what Claude does with its changes once the work is done: "Commit & Push"
+// (ticked as the dialog opens), "New branch" and "Create PR", one of them or none; onSave gets it as
+// `after` ("push", "branch", "pr" or null). With a prompt typed there is also "Execute", beside the button:
 // onExecute({ text, prompt, after }) runs Claude Code with the prompt (the text, when there is one,
 // as its context) and creates no task. It is greyed out while `noRunner` says nothing can run.
 // An existing task also has, beside the title, programming (onCode(task): its repository's source
@@ -594,7 +594,7 @@ export default function TaskEditorModal({
               onRemovePending={(i) => setGivenFiles(givenFiles.filter((_, j) => j !== i))}
               onPreview={onPreview}
             />
-            {/* a new task's: what to do with the changes after the work, one of the two or neither; at
+            {/* a new task's: what to do with the changes after the work, one of the three or none; at
                 the right end the model and enter, which saves and executes as cmd/ctrl+enter does
                 (see PromptTools) */}
             <div className={styles.after}>
@@ -602,6 +602,9 @@ export default function TaskEditorModal({
                 <>
                   <Checkbox checked={after === "push"} onChange={(on) => setAfter(on ? "push" : null)}>
                     {t("ai.afterPush")}
+                  </Checkbox>
+                  <Checkbox checked={after === "branch"} onChange={(on) => setAfter(on ? "branch" : null)}>
+                    {t("ai.afterBranch")}
                   </Checkbox>
                   <Checkbox checked={after === "pr"} onChange={(on) => setAfter(on ? "pr" : null)}>
                     {t("ai.afterPr")}

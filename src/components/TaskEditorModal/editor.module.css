@@ -86,7 +86,7 @@
   outline-offset: -5px;
 }
 
-/* Under the prompt, on one line: a new task's two checkboxes saying what Claude does with its
+/* Under the prompt, on one line: a new task's three checkboxes saying what Claude does with its
    changes after the work (commit and push, or a pull request), and at the right end the model and
    enter (see PromptTools). */
 .after {

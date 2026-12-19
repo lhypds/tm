@@ -456,7 +456,8 @@
   },
   "ai": {
     "run": "用 Claude Code 执行",
-    "afterPush": "Commit & push",
+    "afterPush": "Commit & Push",
+    "afterBranch": "New branch",
     "afterPr": "Create PR",
     "model": "模型",
     "modelDefault": "默认",

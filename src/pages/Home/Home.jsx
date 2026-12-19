@@ -72,8 +72,8 @@ function readFlag(key, fallback) {
 }
 
 // What Claude is told to do with its changes once a run's work is done, as the checkboxes under the
-// prompt last left it: "push" (commit and push), "pr" (a new branch, a commit and a pull request) or
-// null (nothing). One or the other, never both.
+// prompt last left it: "push" (commit and push), "branch" (a new branch, a commit, pushed), "pr" (a new
+// branch, a commit and a pull request) or null (nothing). One of them, never two.
 // The texts last searched for, newest first (see `remember` in Home), kept across sessions.
 const MAX_SEARCH_HISTORY = 7;
 function readSearchHistory() {
@@ -88,7 +88,7 @@ function readSearchHistory() {
 function readRunAfter() {
   try {
     const v = localStorage.getItem("run.after");
-    return v === "push" || v === "pr" ? v : null;
+    return v === "push" || v === "branch" || v === "pr" ? v : null;
   } catch {
     return null;
   }
@@ -277,7 +277,7 @@ export default function Home({ all = false }) {
   const [focusing, setFocusing] = useState(null); // { key, area }: the task whose text ("task") or prompt ("prompt") the panel should focus
   const [promptOpen, setPromptOpen] = useState(() => readFlag("panel.prompt", false)); // the panel shows the task's prompt.txt under its text
   const [peekPromptOpen, setPeekPromptOpen] = useState(() => readFlag("preview.prompt", false)); // and the preview, on its own
-  const [runAfter, setRunAfter] = useState(readRunAfter); // what Claude does with its changes once a run's work is done: "push", "pr" or null (the checkboxes under the prompt)
+  const [runAfter, setRunAfter] = useState(readRunAfter); // what Claude does with its changes once a run's work is done: "push", "branch", "pr" or null (the checkboxes under the prompt)
   const [section, setSection] = useState("task"); // with the prompt shown, the text the keyboard is on in the panel: "task" or "prompt"
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState(null); // task to delete
@@ -1360,7 +1360,7 @@ export default function Home({ all = false }) {
   // blank, becomes the task's prompt.txt; with `execute` ("Save & Execute") Claude Code then runs on the task, as its run
   // button would (asking which machine first, when two sync its folder). `keep` (cmd/ctrl+s): the
   // dialog stays open, from then on the new task's. `after`: what the dialog's checkboxes under the
-  // prompt say Claude does with its changes once done ("push", "pr" or null). `promptFiles`: the
+  // prompt say Claude does with its changes once done ("push", "branch", "pr" or null). `promptFiles`: the
   // files dropped under the prompt there, which wait under the new task's prompt for its next run.
   async function saveEditor({ text, files = [], prompt = null, execute = false, keep = false, after = null, promptFiles: given = [] }) {
     setSaving(true);

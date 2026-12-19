@@ -8,7 +8,7 @@
 //   POST   /api/ai/run               { work, repository?, rel, after?, model?, machine?, here?, files? }: start Claude Code on that task; 201 { run }.
 //                                    `files` are the keys of the files given with it (see above), written into
 //                                    the run's record folder (.claude_<time>) on the run's machine as it starts.
-//                                    `after` ("push" or "pr") is what Claude is told to do with its changes
+//                                    `after` ("push", "branch" or "pr") is what Claude is told to do with its changes
 //                                    once done: commit and push, or a new branch and a pull request (see ai/task.js).
 //                                    `model` ("opus", "claude-opus-5-5"...) is the model claude is run with, its
 //                                    default when none; the routes below that start or go on with a run take it too
@@ -43,7 +43,7 @@
 //   POST   /api/ai/runs/:id/continue { prompt, files?, after?, model? }: go on with a run that is over, `prompt` the next message
 //                                    of its conversation (Claude Code is started again on its session), `files`
 //                                    the keys of the files given with it (see above), which are written into
-//                                    the turn's folder on the run's machine, `after` ("push", "pr" or null) what
+//                                    the turn's folder on the run's machine, `after` ("push", "branch", "pr" or null) what
 //                                    Claude is told to do with its changes once this turn is done; { run }
 //   GET    /api/ai/saved/:folder     ?work&repository&rel: a run's record in the task folder (see ai/record.js); { run }
 //   DELETE /api/ai/saved/:folder     ?work&repository&rel: remove that record; { ok: true }

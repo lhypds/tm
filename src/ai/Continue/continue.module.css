@@ -20,7 +20,7 @@
   height: 68px;
 }
 
-/* Under the box, on one line: the two checkboxes saying what Claude does with its changes after this
+/* Under the box, on one line: the three checkboxes saying what Claude does with its changes after this
    turn, at their right the files given with the message, and at the right end the model and enter. */
 .under {
   display: flex;

@@ -16,7 +16,8 @@ export const runEventsUrl = "/api/ai/events";
 
 // Start Claude Code on the task at `rel` in the space; resolves to { run } with its transcript (409
 // while the task has a run going). `after` is what Claude is told to do with its changes once the
-// work is done: "push" (commit and push), "pr" (a new branch, a commit and a pull request) or null.
+// work is done: "push" (commit and push), "branch" (a new branch, a commit, pushed), "pr" (a new
+// branch, a commit and a pull request) or null.
 // `machine` names the one of the folder's machines to run on, when it is synced by two (asked of the user then, see RunOnModal; null: the
 // server picks, one whose runner is connected). `files` are the keys of the files given with the run
 // (see uploadPromptFile), which go into the run's record folder, for Claude to read.
@@ -67,7 +68,7 @@ export const answerRun = (id, pending, body) => request(`/api/ai/runs/${encodeUR
 
 // Go on with a run that is over: `prompt` is the next message of its conversation, `files` the keys
 // of the files given with it (see uploadRunFile), `after` what Claude does with its changes once this
-// turn is done ("push", "pr" or null). { run } (409 while it still goes, or when its machine is not
+// turn is done ("push", "branch", "pr" or null). { run } (409 while it still goes, or when its machine is not
 // connected).
 export const continueRun = (id, prompt, files = [], after = null) => request(`/api/ai/runs/${encodeURIComponent(id)}/continue`, json("POST", { prompt, files, after, ...withModel() }));
 

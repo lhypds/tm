@@ -6,8 +6,8 @@
 // - the task folder in one, by id (findTaskDir) or by its path relative to the space (taskDirIn);
 // - the first prompt (buildPrompt): the task's task.txt, its prompt.txt when it has one, and the list
 //   of its other files, with the task folder's path, then what to do with the changes once the work
-//   is done (`after`, the web UI's checkboxes under the prompt: commit and push, or a branch and a
-//   pull request; see AFTER); and the folder Claude works in (cwdOf): the repository's source folder
+//   is done (`after`, the web UI's checkboxes under the prompt: commit and push, a branch pushed, or a
+//   branch and a pull request; see AFTER); and the folder Claude works in (cwdOf): the repository's source folder
 //   for a repository's task, so Claude works on the code, else the task folder. describeRun puts
 //   those together for one task.
 // Nothing here prints or exits: a problem is thrown as an Error with the message to show.
@@ -197,11 +197,16 @@ function trimBlank(text) {
 }
 
 // What Claude is told to do with its changes once the work is done, by name: "push" commits them and
-// pushes, "pr" puts them on a new branch and opens a pull request. Nothing else is said otherwise.
+// pushes, "branch" puts them on a new branch and pushes it, "pr" puts them on a new branch and opens a
+// pull request. Nothing else is said otherwise.
 const AFTER = {
   push: [
     'When the work is done, commit every change you made with a clear commit message and push the',
     'commit to the remote of the current branch.'
+  ].join('\n'),
+  branch: [
+    'When the work is done, create a new branch for this task from the current one, commit every change',
+    'you made on it with a clear commit message and push the branch. Do not open a pull request.'
   ].join('\n'),
   pr: [
     'When the work is done, create a new branch for this task from the current one, commit every change',

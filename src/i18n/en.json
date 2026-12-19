@@ -456,7 +456,8 @@
   },
   "ai": {
     "run": "Run with Claude Code",
-    "afterPush": "Commit & push",
+    "afterPush": "Commit & Push",
+    "afterBranch": "New branch",
     "afterPr": "Create PR",
     "model": "Model",
     "modelDefault": "default",

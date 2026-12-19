@@ -26,10 +26,10 @@ const NO_FILES = [];
 // a dot. Under the prompt's text, the files to give with the next run (`promptFiles`, the Files
 // dropped there or on the prompt, or picked; onPromptFiles(list) changes them): listed as a new task's
 // are, each with its × that takes it back, they wait in the page until the run starts, then go into
-// the run's record folder (.claude_<time>), where Claude is told to read them. Then two checkboxes say what Claude does with its changes once the
-// work is done (`after`: "push" commits and pushes, "pr" makes a branch, commits and opens a pull
-// request, null nothing; onAfter(value) changes it): one or the other, so ticking one unticks the
-// other. Then the task's past runs (`attachments.runs`, the records kept in its
+// the run's record folder (.claude_<time>), where Claude is told to read them. Then three checkboxes say what Claude does with its changes once the
+// work is done (`after`: "push" commits and pushes, "branch" makes a branch, commits and pushes it, "pr"
+// makes a branch, commits and opens a pull request, null nothing; onAfter(value) changes it): one of
+// them, so ticking one unticks the others. Then the task's past runs (`attachments.runs`, the records kept in its
 // folder) are listed as the files are (RunList): a click on one opens it in the dialog (onRun(task, folder)),
 // its × removes it (onForgetRun(record), which asks first), and `selectedRun` is the folder of the one
 // the keyboard is on (j / k walk them after the prompt), highlighted as a chosen file is.
@@ -246,11 +246,14 @@ export default function TaskPanel({
                   onRemovePending={(i) => onPromptFiles(promptFiles.filter((_, j) => j !== i))}
                   onPreview={onPreview}
                 />
-                {/* what to do with the changes after the work: one of the two, or neither; at the
+                {/* what to do with the changes after the work: one of the three, or none; at the
                     right end the model and enter, which runs the prompt as cmd/ctrl+enter does */}
                 <div className={styles.after}>
                   <Checkbox className={styles.afterCheck} checked={after === "push"} onChange={(on) => onAfter(on ? "push" : null)}>
                     {t("ai.afterPush")}
+                  </Checkbox>
+                  <Checkbox className={styles.afterCheck} checked={after === "branch"} onChange={(on) => onAfter(on ? "branch" : null)}>
+                    {t("ai.afterBranch")}
                   </Checkbox>
                   <Checkbox className={styles.afterCheck} checked={after === "pr"} onChange={(on) => onAfter(on ? "pr" : null)}>
                     {t("ai.afterPr")}
