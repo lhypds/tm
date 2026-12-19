@@ -20,7 +20,9 @@
   align-items: center;
   gap: 4px;
   height: 16px;
-  padding: 0 4px;
+  /* the font's descent is shorter than its ascent: centred as a line, the text sits high beside the
+     enter button; 1px down puts its ink in the middle */
+  padding: 1px 4px 0;
   border: none;
   background: none;
   color: var(--muted);
