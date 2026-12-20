@@ -64,8 +64,8 @@
 //
 // Attachments go through the blob store, data/.sync-blobs/<sha1>, so that a file the server already
 // has (unchanged since the last push, or the same file under a renamed task) is never sent again:
-// the daemon asks which blobs are missing, uploads those, then pushes the snapshot, which hard-links
-// (or copies) each blob into place. A blob that no space's last snapshot refers to any more is
+// the daemon asks which blobs are missing, uploads those, then pushes the snapshot, which copies
+// each blob into place (never a hard link, see placeBlob). A blob that no space's last snapshot refers to any more is
 // removed once it is an hour old (never sooner, so a blob uploaded for a snapshot still on its way
 // stays).
 //
@@ -164,13 +164,49 @@ function checkEntry(e, i) {
 
 const blobPath = (dataDir, sha) => path.join(dataDir, BLOBS_DIR, sha);
 
-// A blob put in place: a hard link to the store when the file system allows, a copy otherwise.
+// A blob put in place: a copy of its own (a copy-on-write clone where the file system can), never a
+// hard link. The files are written in place here (the prompt typed in the web UI, a run emptying
+// it), and through a link that would change the blob, and every file of the same content with it:
+// an empty prompt.txt, once one was typed into, came back with that text in every task.
 function placeBlob(from, to) {
+  fs.copyFileSync(from, to, fs.constants.COPYFILE_FICLONE);
+}
+
+// The store and the mirror as hard links left them (see placeBlob): each file under `dir` that
+// shares its content with another name gets a copy of its own, and each blob that no longer hashes
+// to its name is removed (it is uploaded again when a push needs it).
+function unlinkBlobs(dataDir) {
+  const own = (abs) => {
+    const tmp = `${abs}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+    try {
+      fs.copyFileSync(abs, tmp);
+      fs.renameSync(tmp, abs);
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  };
+  const walk = (dir) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (e) {
+      return;
+    }
+    for (const e of entries) {
+      const abs = path.join(dir, e.name);
+      try {
+        if (e.isDirectory()) walk(abs);
+        else if (e.isFile() && fs.statSync(abs).nlink > 1) own(abs);
+      } catch (err) { /* gone meanwhile */ }
+    }
+  };
+  walk(path.join(dataDir, ORIGINS_DIR));
   try {
-    fs.linkSync(from, to);
-  } catch (e) {
-    fs.copyFileSync(from, to);
-  }
+    for (const name of fs.readdirSync(path.join(dataDir, BLOBS_DIR))) {
+      const abs = path.join(dataDir, BLOBS_DIR, name);
+      if (BLOB_RE.test(name) && crypto.createHash('sha1').update(fs.readFileSync(abs)).digest('hex') !== name) fs.rmSync(abs, { force: true });
+    }
+  } catch (e) { /* no store yet */ }
 }
 
 // The tasks of a snapshot (`entries`, by `path` relative to `root`) that `root` has under another
@@ -459,6 +495,7 @@ function createSyncApp({ dataDir, logsDir = path.join(dataDir, '..', 'logs'), to
       if (!BLOB_RE.test(name)) fs.rmSync(path.join(dataDir, BLOBS_DIR, name), { force: true });
     }
   } catch (e) { /* no store yet */ }
+  unlinkBlobs(dataDir);
 
   function readState() {
     try {
