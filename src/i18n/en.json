@@ -515,6 +515,8 @@
     "removeFile": "Take {{name}} back",
     "machinePrompt": "Run on {{name}} only",
     "machinePromptHint": "A prompt for Claude on {{name}} only. Enter runs it; ⌘ / ctrl + enter makes a new line.",
+    "command": "Command on {{name}}",
+    "commandHint": "Next command on {{name}}: a shell command, or a /command. Enter runs it; ⌘ / ctrl + enter makes a new line.",
     "commandDone": "done",
     "commandFailed": "failed (exit {{code}})",
     "commandLost": "no more output",

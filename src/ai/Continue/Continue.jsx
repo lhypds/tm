@@ -24,7 +24,8 @@ import styles from "./continue.module.css";
 // The same box is, under the Machine runs dialog's right side, the one for a prompt to run on that
 // machine alone: `withAfter` false leaves the checkboxes out (a run on no task has no changes to
 // commit; onSend(text, files) then), and `placeholder` and `label` say what the box is for, instead
-// of continuing the conversation.
+// of continuing the conversation. `withFiles` false takes no files (dropped or pasted, they are left
+// alone), as for a tm command typed there.
 //
 // Under the box, at the right end of that row: the model Claude is run with, and an enter button
 // that sends (see PromptTools).
@@ -33,7 +34,7 @@ import styles from "./continue.module.css";
 // (null: none), drawn with `checkClassName` too, and the ref's toggle(i) ticks or unticks one;
 // `fileAt` the file given the keys are on (drawn with `checkClassName` too), the ref's files() the
 // files given and removeFile(i) takes one back.
-export default forwardRef(function Continue({ after: given = null, withAfter = true, placeholder, label, onSend, checkAt = null, fileAt = null, checkClassName }, ref) {
+export default forwardRef(function Continue({ after: given = null, withAfter = true, withFiles = true, placeholder, label, onSend, checkAt = null, fileAt = null, checkClassName }, ref) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [files, setFiles] = useState([]); // the Files to give with the message
@@ -68,11 +69,12 @@ export default forwardRef(function Continue({ after: given = null, withAfter = t
     }
   };
   const add = (list) => {
+    if (!withFiles) return false;
     const given = [...(list || [])];
     if (given.length) setFiles((old) => [...old, ...given]);
     return given.length > 0;
   };
-  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+  const hasFiles = (e) => withFiles && [...(e.dataTransfer?.types || [])].includes("Files");
   return (
     <div
       className={styles.continueWrap}

@@ -515,6 +515,8 @@
     "removeFile": "{{name}} を外す",
     "machinePrompt": "{{name}} だけで実行",
     "machinePromptHint": "{{name}} だけで実行する Claude へのプロンプト。Enter で実行、⌘ / ctrl + enter で改行。",
+    "command": "{{name}} でコマンドを実行",
+    "commandHint": "{{name}} で次のコマンド：シェルコマンド、または /command。Enter で実行、⌘ / ctrl + enter で改行。",
     "commandDone": "完了",
     "commandFailed": "失敗（終了コード {{code}}）",
     "commandLost": "これ以上の出力なし",

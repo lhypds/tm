@@ -515,6 +515,8 @@
     "removeFile": "移除 {{name}}",
     "machinePrompt": "只在 {{name}} 上运行",
     "machinePromptHint": "只在 {{name}} 上运行的 Claude prompt。Enter 执行；⌘ / ctrl + enter 换行。",
+    "command": "在 {{name}} 上执行命令",
+    "commandHint": "在 {{name}} 上执行下一条命令：shell 命令，或 /command。Enter 执行；⌘ / ctrl + enter 换行。",
     "commandDone": "完成",
     "commandFailed": "失败（退出码 {{code}}）",
     "commandLost": "没有更多输出",

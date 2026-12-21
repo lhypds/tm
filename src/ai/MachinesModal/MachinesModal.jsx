@@ -331,6 +331,23 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
     setRefused((list) => [...list, ...results.filter((r) => r.error)].slice(-SHOWN_MAX));
     showOneOf(results.map((r) => r.machine));
   };
+  // The next command on the machine of the command shown, typed in the box under it: a /command as
+  // it is ("/restart"), anything else a shell command (`/exec <it>`). Resolves to whether it was taken;
+  // what it prints shows then, as the machine's latest.
+  const continueCommand = async (machine, text) => {
+    const line = text.trim();
+    if (!line) return false;
+    const command = line.startsWith("/") ? line : `/exec ${line}`;
+    const at = Date.now();
+    stick.current = true;
+    try {
+      await api.runMachineCommand(machine, command);
+    } catch (e) {
+      setRefused((list) => [...list, { key: `${at}.${machine}`, machine, command, at, error: e.message }].slice(-SHOWN_MAX));
+    }
+    setSelected({ machine, key: LATEST });
+    return true;
+  };
   // What was run on each machine, newest first: Claude's runs, the tm commands, and the commands it
   // refused: all of them (the list on the right), and the recent ones, the machine's sub items in the
   // list on the left.
@@ -1080,6 +1097,30 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
                         stick.current = true; // what comes of it is followed
                         return onContinue(shown.run, text, files, after);
                       }}
+                    />
+                  </div>
+                )}
+                {/* under a command shown: the next command on its machine */}
+                {(shown?.kind === "command" || shown?.kind === "refused") && (
+                  <div
+                    className={styles.foot}
+                    ref={footRef}
+                    data-on={on("foot")}
+                    onFocus={() => {
+                      setArea("foot");
+                      setMode("type");
+                    }}
+                    onBlur={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget)) leaveBox("foot");
+                    }}
+                  >
+                    <Continue
+                      key={shown.machine}
+                      withAfter={false}
+                      withFiles={false}
+                      placeholder={t("machines.commandHint", { name: shown.machine })}
+                      label={t("machines.command", { name: shown.machine })}
+                      onSend={(text) => continueCommand(shown.machine, text)}
                     />
                   </div>
                 )}
