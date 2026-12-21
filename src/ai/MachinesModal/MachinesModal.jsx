@@ -56,7 +56,7 @@ const NEXT_AREA = {
   content: { k: "right", h: "machines", j: "foot" }, // what the right side shows: a run, a command, or the list
   foot: { k: "content", h: "machines", j: "footFiles" },
   footFiles: { k: "foot", j: "checks" }, // and those given with the message there
-  checks: { k: "footFiles" }, // h / l move from checkbox to checkbox there
+  checks: { k: "footFiles", h: "machines" }, // j / k move from checkbox to checkbox there
 };
 const DIRECTION = { h: "h", j: "j", k: "k", l: "l", left: "h", down: "j", up: "k", right: "l" };
 
@@ -146,7 +146,7 @@ function readPicked() {
 // The keyboard: the dialog has four areas, the prompt, the machines (left), the right side and the
 // box under it, and between the prompt and the machines "On all machines" (j from the prompt; space
 // ticks it there), the files given with either box, between it and its checkboxes (j / k from one to
-// the next, space previews one, d takes it back), and under the box at the bottom right its checkboxes (j from the box; h / l from
+// the next, space previews one, d takes it back), and under the box at the bottom right its checkboxes (j from the box, and j / k from
 // one to the next, space ticks it); nothing has the keys as it opens (j or k then goes to the prompt, not into it). Outside a text box, h j k l (or the arrows) move
 // between them: a box the keys are on is grey, and enter goes into its text (white again, esc comes
 // back out to it); on the machines their row picked is grey, on the right side its head, and under
@@ -562,10 +562,13 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
     if ((next === "files" || next === "footFiles") && dir === "k") {
       setFileAt((next === "files" ? given.length : continueRef.current.files().length) - 1); // up into it: at its last
     } else if (next === "files" || next === "footFiles") setFileAt(0);
-    if (area === "checks" && (dir === "h" || dir === "l")) {
-      setCheckAt((i) => Math.max(0, Math.min(AFTER_SHOWN.length - 1, i + (dir === "l" ? 1 : -1))));
-      return;
+    // the checkboxes: j / k from one to the next, and on past the first up to what is above them
+    if (area === "checks" && (dir === "j" || dir === "k")) {
+      const i = checkAt + (dir === "j" ? 1 : -1);
+      if (i >= AFTER_SHOWN.length) return;
+      if (i >= 0) return setCheckAt(i);
     }
+    if (next === "checks") setCheckAt(0);
     if (next) {
       setArea(next);
       setMode("area");

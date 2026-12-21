@@ -965,6 +965,7 @@ export default function Home({ all = false }) {
   // The checkbox under the prompt the keyboard is on (its index in AFTER_SHOWN), j / k walk them
   // between the prompt and its runs; space / enter tick it or untick it.
   const [pickedCheck, setPickedCheck] = useState(null);
+  const promptSubmit = useRef(null); // the panel's prompt's submit (see TaskPanel): cmd+enter on its part runs it
   const checkAt = promptOpen ? pickedCheck : null;
   const selectFile = (rel) => {
     setFileRel(rel);
@@ -1754,7 +1755,7 @@ export default function Home({ all = false }) {
   }
 
   // The terminal's key bindings (see cli.js); :h lists them.
-  useShortcuts((name) => {
+  useShortcuts((name, e) => {
     if (
       confirm ||
       removing ||
@@ -1972,6 +1973,15 @@ export default function Home({ all = false }) {
     if (pane === "tree") return treeKey(name);
     // On the calendar the keys of the tasks, which are not on screen, do nothing.
     if (view === "calendar" && pane !== "detail") return true;
+
+    // cmd+enter anywhere on the prompt's part of the panel (its head, a checkbox or a run record under
+    // it, by the keys or focused by a click) runs the prompt, as the ↵ under it does
+    if (name === "cmd+enter" && promptOpen && selected) {
+      const onPrompt = (pane === "detail" && (detailSection === "prompt" || checkAt !== null || pickedRecord)) || e.target.closest?.("[data-prompt-area]");
+      if (!onPrompt) return false;
+      promptSubmit.current?.();
+      return true;
+    }
 
     if (pane === "detail" && !scheduler) {
       // j / k walk the attachments; with the prompt shown, the task's text first, then its prompt
@@ -2628,6 +2638,7 @@ export default function Home({ all = false }) {
               onAfter={setRunAfter}
               selectedRun={pickedRun}
               afterCursor={checkAt}
+              submitRef={promptSubmit}
               onForgetRun={forgetRecord}
             />
           )}

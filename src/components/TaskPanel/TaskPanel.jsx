@@ -72,12 +72,14 @@ export default function TaskPanel({
   onAfter,
   selectedRun,
   afterCursor = null, // the index of the checkbox the keyboard is on (see AfterChecks), or null
+  submitRef, // given: set to the prompt's submit, so cmd+enter outside its text runs it too
   onForgetRun,
 }) {
   const { t } = useTranslation();
   const textRef = useRef(null);
   const promptRef = useRef(null);
-  const promptSubmit = useRef(null); // the prompt's submit (see PromptText)
+  const ownSubmit = useRef(null);
+  const promptSubmit = submitRef || ownSubmit; // the prompt's submit (see PromptText)
   const promptRegion = useRef(null); // the prompt's part: files dropped on it go with the next run
   const [over, setOver] = useState(false); // false, or what files dragged over the panel would be dropped on: "task" or "prompt"
   const onPrompt = (e) => !!promptRegion.current?.contains(e.target);
@@ -217,7 +219,7 @@ export default function TaskPanel({
                 </div>
               </div>
               {/* The prompt's part: its text, with the task's runs under it when it has had any. */}
-              <div className={styles.region} ref={promptRegion}>
+              <div className={styles.region} ref={promptRegion} data-prompt-area>
                 <PromptText
                   key={`prompt:${task.space.work}/${task.space.repository || ""}/${task.id}`}
                   task={task}
