@@ -520,6 +520,10 @@
     "here": "this device",
     "forget": "Remove {{name}}",
     "forgetConfirm": "Remove {{name}} from the machines? The folders it synced are kept, as this server's own. It is back at its next sync.",
+    "all": "All machines",
+    "removeRun": "Remove {{name}}",
+    "removeRunTitle": "Remove from the list",
+    "removeRunConfirm": "Remove {{name}} of {{when}} from the list? A run's record in its task folder stays.",
     "forgetTitle": "Remove machine",
     "commandsOnly": "/commands only: AI_RUNNER=1 in its .env runs Claude Code there"
   },

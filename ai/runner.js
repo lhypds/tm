@@ -254,7 +254,7 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
     return dir;
   }
 
-  const AI_COMMANDS = ['run', 'prompt', 'continue', 'answer', 'stop'];
+  const AI_COMMANDS = ['run', 'prompt', 'continue', 'answer', 'stop', 'remove'];
 
   // Carry a command out and acknowledge it, once it is done (a new event takes a few seconds).
   async function handle(cmd) {
@@ -289,6 +289,10 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
           break;
         case 'stop':
           session.stopRun(String(cmd.run || ''));
+          break;
+        case 'remove':
+          session.removeRun(String(cmd.run || ''));
+          log(`runner: run ${cmd.run} removed`);
           break;
         case 'forget': {
           const { space, taskDir } = locate(cmd, false);

@@ -83,6 +83,11 @@ export const uploadRunFile = (id, file) =>
 
 export const stopRun = (id) => request(`/api/ai/runs/${encodeURIComponent(id)}/stop`, json("POST", {}));
 
+// Remove a run that is over from the runs kept (its record in the task folder stays), or a tm
+// command that is over; the server's `remove` / `commandRemove` event takes it out of the list.
+export const deleteRun = (id) => request(`/api/ai/runs/${encodeURIComponent(id)}`, { method: "DELETE" });
+export const deleteCommand = (id) => request(`/api/ai/commands/${encodeURIComponent(id)}`, { method: "DELETE" });
+
 // A run's record, kept in the task folder once the run was over (its folder is named in the task's
 // `runs`, see getTask): the run with its transcript. { run }.
 export const getSavedRun = (space, rel, folder) => request(`/api/ai/saved/${encodeURIComponent(folder)}?${q({ ...sp(space), rel })}`);

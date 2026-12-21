@@ -5,6 +5,7 @@ import MachineDot from "@components/MachineDot";
 import ConfirmModal from "@components/ConfirmModal";
 import { StopIcon, XIcon } from "@components/icons";
 import { formatDateTime } from "@utils/task";
+import { useShortcuts, withKey } from "@utils/keys";
 import { useHere, findHere } from "@utils/here";
 import * as api from "../api";
 import { duration } from "../duration";
@@ -20,6 +21,8 @@ const REFRESH_MS = 5000; // how often the machines are asked for while the dialo
 const COMMANDS = ["restart", "start", "stop", "push", "pull", "status", "exec"];
 const WITH_ARG = ["exec"];
 const PICKED_KEY = "machines.picked"; // the names of the machines ticked, kept for the next time
+const ORDER_KEY = "machines.order"; // the names of the machines in the order they were dragged into
+const SCROLL_STEP = 64; // what j / k scroll a transcript by, inside the right side
 const SHOWN_MAX = 30; // how many commands the result area keeps, the latest
 // What a machine's sub items are: the latest RECENT_MAX things run on it, and every one of the last
 // RECENT_MS (as the machines keep their runs, see ai/store.js); one still going is always among them.
@@ -32,6 +35,24 @@ const plain = (text) =>
   String(text || "")
     .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
     .replace(/\r\n?/g, "\n");
+
+function readOrder() {
+  try {
+    const v = JSON.parse(localStorage.getItem(ORDER_KEY));
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+// The areas of the dialog the keyboard moves between (h j k l), and which one is where from each.
+const NEXT_AREA = {
+  prompt: { j: "machines" },
+  machines: { k: "prompt", l: "right" },
+  right: { k: "prompt", h: "machines", j: "foot" },
+  foot: { k: "right", h: "machines" },
+};
+const DIRECTION = { h: "h", j: "j", k: "k", l: "l", left: "h", down: "j", up: "k", right: "l" };
 
 function readPicked() {
   try {
@@ -111,6 +132,24 @@ function readPicked() {
 // in touch has a cross at the right end of its row, which forgets it once confirmed (DELETE
 // /api/ai/machines/<name>): gone for good, it would stay in the list otherwise. onForget(name) then
 // tells the page, whose tree named the machine beside the folders it synced.
+//
+// Under the prompt, at the left, "All machines": ticked while every machine that can be is, a tick
+// ticks them all and an untick unticks them all; unticking one machine unticks it too. The machines
+// are in the order they were dragged into (by their row; kept in the browser), the others after them.
+//
+// The keyboard: the dialog has four areas, the prompt, the machines (left), the right side and the
+// box under it. Outside a text box, h j k l (or the arrows) move between them, the one the keys are on
+// drawn with a dotted frame, and enter goes into it: into the box's text, or, in the machines, onto
+// their rows, where j / k move from row to row (a machine and its sub items, each shown on the right
+// as a click would), space ticks the machine and enter goes into the right side. In the right side,
+// j / k move from row to row of the machine's list (enter unfolds one) or scroll the transcript. esc
+// comes out again: of a text box (one with text in the prompt is emptied first), then of the area,
+// then closes the dialog. h / l from inside an area go on to the one beside it.
+//
+// Each thing run that is over can be removed from the list (DELETE /api/ai/runs/<id>, or
+// /api/ai/commands/<id>; a run's record in its task folder stays): the × at the right end of its sub
+// item, shown under the pointer, or d on the row the keys are on, then d again (or enter) in the
+// confirm.
 export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload, onStop, onAnswer, onContinue, onForget, onClose }) {
   const { t } = useTranslation();
   const [machines, setMachines] = useState(null); // null until first answered
@@ -126,6 +165,14 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   const draggedFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
   const [sent, setSent] = useState(null); // the prompt as it was last run: the placeholder of the emptied box, tab brings it back
   const [picked, setPicked] = useState(readPicked); // names; null: nothing chosen yet, a lone machine is
+  const [order, setOrder] = useState(readOrder); // names, in the order they were dragged into
+  const [drag, setDrag] = useState(null); // { name, over, side }: the machine dragged, and the row it would go before ("before") or after
+  const [area, setArea] = useState("prompt"); // the area the keyboard is on: "prompt", "machines", "right" or "foot"
+  const [mode, setMode] = useState("type"); // "type": in a text box, "area": on an area, "inside": on the rows of one
+  const [cursor, setCursor] = useState(0); // inside the right side: the row of the machine's list the keys are on
+  const [removing, setRemoving] = useState(null); // the thing run asked to be removed (a row of the feeds)
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const footRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const promptRef = useRef(null);
   const [menu, setMenu] = useState({ off: false, index: 0 }); // the commands listed under "/": put away, and the one the keys are on
@@ -177,7 +224,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
   }, [isOpen]);
 
   useEffect(() => {
-    if (isOpen) promptRef.current?.focus();
+    if (!isOpen) return;
+    setArea("prompt");
+    setMode("type");
+    promptRef.current?.focus();
   }, [isOpen]);
 
   // A machine can be ticked once connected; a prompt goes to those of the ticked that run Claude Code,
@@ -195,6 +245,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
       /* not kept, then */
     }
   };
+  const allPicked = ready.length > 0 && ready.every(isPicked);
   const toggle = (m, on) => keepPicked([...new Set([...(picked || chosen.map((x) => x.name)).filter((n) => n !== m.name), ...(on ? [m.name] : [])])]);
 
   // The runs still going, newest first, by machine.
@@ -299,8 +350,23 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
     const others = Object.keys(feeds)
       .filter((name) => !known.has(name))
       .sort((a, b) => a.localeCompare(b));
-    return [...machines, ...others.map((name) => ({ name, own: true }))];
-  }, [machines, feeds]);
+    const list = [...machines, ...others.map((name) => ({ name, own: true }))];
+    const at = (m) => (order.includes(m.name) ? order.indexOf(m.name) : order.length); // the others keep their place, after
+    return list.map((m, i) => [m, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([m]) => m);
+  }, [machines, feeds, order]);
+  // Drop the machine dragged before or after the row it is over: the order of every row is kept.
+  const drop = () => {
+    if (!drag?.over || drag.over === drag.name) return setDrag(null);
+    const names = rows.map((m) => m.name).filter((n) => n !== drag.name);
+    names.splice(names.indexOf(drag.over) + (drag.side === "after" ? 1 : 0), 0, drag.name);
+    setOrder(names);
+    try {
+      localStorage.setItem(ORDER_KEY, JSON.stringify(names));
+    } catch (e) {
+      /* not kept, then */
+    }
+    setDrag(null);
+  };
   const sel = (rows || []).find((m) => m.name === selected?.machine) || (rows || [])[0] || null;
   const selName = sel ? sel.name : null;
   const selFeed = (selName && allFeeds[selName]) || [];
@@ -405,14 +471,120 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
     }
   };
 
+  // Remove a thing run that is over from the list, once confirmed: the server's event takes it out;
+  // a command refused was never the server's, and goes from here.
+  const removable = (x) => !!x && !about(x).going;
+  const askRemove = (x) => removable(x) && setRemoving(x);
+  const remove = async () => {
+    const x = removing;
+    setRemoveBusy(true);
+    try {
+      if (x.kind === "run") await api.deleteRun(x.run.id);
+      else if (x.kind === "command") await api.deleteCommand(x.c.id);
+      else setRefused((list) => list.filter((r) => r.key !== x.key));
+    } catch (e) {
+      showToast(e.message, 6000, "bottom", "error");
+    } finally {
+      setRemoveBusy(false);
+      setRemoving(null);
+    }
+  };
+
+  // The rows of the machines' list, as j / k walk them: each machine, then its sub items.
+  const steps = (rows || []).flatMap((m) => [{ machine: m.name, key: null }, ...(feeds[m.name] || []).map((x) => ({ machine: m.name, key: x.key, x }))]);
+  const stepAt = Math.max(
+    0,
+    steps.findIndex((r) => r.machine === selName && r.key === (shown ? shown.key : null)),
+  );
+  const listed = sel && !shown ? selFeed : []; // the rows of the right side's list, when it shows one
+  const cursorAt = Math.min(cursor, listed.length - 1);
+  // Into an area: the text of a box, or the rows of a list.
+  const enterArea = (a) => {
+    setArea(a);
+    if (a === "prompt") return promptRef.current?.focus();
+    if (a === "foot") return footRef.current?.querySelector("textarea")?.focus();
+    document.activeElement?.blur?.();
+    setMode("inside");
+    if (a === "right") setCursor(0);
+  };
+  const moveArea = (dir) => {
+    let next = NEXT_AREA[area]?.[dir];
+    if (next === "foot" && !footRef.current) next = null;
+    if (!next) return;
+    setArea(next);
+    setMode("area");
+  };
+  const scrollToCursor = (i) =>
+    requestAnimationFrame(() => outRef.current?.querySelectorAll("[data-row]")[i]?.scrollIntoView({ block: "nearest" }));
+  useShortcuts((name) => {
+    if (!isOpen || forgetting || removing) return false;
+    const dir = DIRECTION[name];
+    if (mode === "inside" && area === "machines") {
+      if (dir === "j" || dir === "k") {
+        const to = steps[Math.max(0, Math.min(steps.length - 1, stepAt + (dir === "j" ? 1 : -1)))];
+        if (to) show(to.machine, to.key);
+        return true;
+      }
+      const at = steps[stepAt];
+      if (name === "space") {
+        const m = rows.find((r) => r.name === at?.machine);
+        if (m?.linked) toggle(m, !isPicked(m));
+        return true;
+      }
+      if (name === "d" || name === "enter") {
+        if (name === "d") askRemove(at?.x);
+        else enterArea("right");
+        return true;
+      }
+    }
+    if (mode === "inside" && area === "right") {
+      if (dir === "j" || dir === "k") {
+        if (listed.length) {
+          const i = Math.max(0, Math.min(listed.length - 1, cursorAt + (dir === "j" ? 1 : -1)));
+          setCursor(i);
+          scrollToCursor(i);
+        } else if (outRef.current) {
+          stick.current = false;
+          outRef.current.scrollTop += dir === "j" ? SCROLL_STEP : -SCROLL_STEP;
+        }
+        return true;
+      }
+      if (name === "enter" && listed[cursorAt]) {
+        unfold(listed[cursorAt].key);
+        return true;
+      }
+      if (name === "d") {
+        askRemove(listed[cursorAt] || shown);
+        return true;
+      }
+    }
+    if (dir) moveArea(dir);
+    else if (name === "enter") enterArea(area);
+    else return false;
+    return true;
+  });
+  // esc: out of a text box (the prompt's text is emptied first), then out of the area, then the dialog is closed.
+  const escape = () => {
+    const el = document.activeElement;
+    if (el?.tagName === "TEXTAREA") {
+      if (el === promptRef.current && prompt) return clear();
+      el.blur();
+      return setMode("area");
+    }
+    if (mode === "inside") return setMode("area");
+    onClose();
+  };
+  const frame = (a) => (mode !== "type" && area === a ? mode : undefined); // how an area is drawn: "area", "inside" or not
+
   return (
     <>
-      <Modal isOpen={isOpen} onClose={onClose} title={t("machines.runTitle")} className={styles.modal} onEscape={prompt ? clear : undefined}>
+      <Modal isOpen={isOpen} onClose={onClose} title={t("machines.runTitle")} className={styles.modal} onEscape={escape}>
         <div className={styles.body}>
           <div className={styles.top}>
             <div
               className={styles.promptWrap}
               data-over={givenOver}
+              data-area={frame("prompt")}
               onDragOver={(e) => {
                 if (!draggedFiles(e)) return;
                 e.preventDefault();
@@ -436,6 +608,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                 placeholder={sent || t("machines.promptHint")}
                 minHeight={68}
                 aria-label={t("machines.prompt")}
+                onFocus={() => {
+                  setArea("prompt");
+                  setMode("type");
+                }}
                 onPaste={(e) => {
                   // an image copied, or files: given with the prompt, not pasted as text
                   if (give(e.clipboardData?.files)) e.preventDefault();
@@ -470,6 +646,9 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
               />
               {/* under it: the files given, and at the right end the model and enter */}
               <div className={styles.under}>
+                <Checkbox checked={allPicked} disabled={!ready.length} onChange={(on) => keepPicked(on ? ready.map((m) => m.name) : [])}>
+                  {t("machines.all")}
+                </Checkbox>
                 <Given files={given} busy={busy} onRemove={(i) => setGiven((old) => old.filter((_, k) => k !== i))} />
                 <PromptTools disabled={!canRun} onSubmit={run} />
               </div>
@@ -500,11 +679,41 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
 
           {rows && (
             <div className={styles.panes}>
-              <ul className={styles.machines}>
+              <ul className={styles.machines} data-area={frame("machines")}>
                 {rows.length === 0 && <li className={`muted ${styles.hint}`}>{t("machines.none")}</li>}
                 {rows.map((m) => (
                   <li key={m.name}>
-                    <div className={styles.machine} data-ready={!!m.linked} data-selected={m.name === selName} onClick={() => show(m.name, null)}>
+                    <div
+                      className={styles.machine}
+                      data-ready={!!m.linked}
+                      data-selected={m.name === selName}
+                      data-cursor={mode === "inside" && area === "machines" && m.name === selName && !shown}
+                      data-drop={drag && drag.over === m.name && drag.name !== m.name ? drag.side : undefined}
+                      data-dragged={drag?.name === m.name}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", m.name);
+                        setDrag({ name: m.name, over: null, side: null });
+                      }}
+                      onDragOver={(e) => {
+                        if (!drag) return;
+                        e.preventDefault();
+                        const box = e.currentTarget.getBoundingClientRect();
+                        const side = e.clientY < box.top + box.height / 2 ? "before" : "after";
+                        if (drag.over !== m.name || drag.side !== side) setDrag({ ...drag, over: m.name, side });
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        drop();
+                      }}
+                      onDragEnd={() => setDrag(null)}
+                      onClick={() => {
+                        show(m.name, null);
+                        setArea("machines");
+                        setMode("inside");
+                      }}
+                    >
                       <span className={styles.tick} onClick={(e) => e.stopPropagation()}>
                         <Checkbox checked={isPicked(m)} disabled={!m.linked} onChange={(on) => toggle(m, on)} />
                       </span>
@@ -539,13 +748,33 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                           key={x.key}
                           className={styles.sub}
                           data-selected={x === shown}
+                          data-cursor={mode === "inside" && area === "machines" && x === shown}
                           data-tone={a.tone}
-                          onClick={() => show(m.name, x.key)}
+                          onClick={() => {
+                            show(m.name, x.key);
+                            setArea("machines");
+                            setMode("inside");
+                          }}
                           title={[a.where, formatDateTime(x.at), a.text].filter(Boolean).join(" · ")}
                         >
                           <span className={styles.subLabel}>{a.label}</span>
                           {a.going && <span className={styles.subMark} aria-hidden="true" />}
                           <span className={styles.subWhen}>{formatDateTime(x.at)}</span>
+                          {!a.going && (
+                            <button
+                              type="button"
+                              className={styles.subRemove}
+                              tabIndex={-1}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                askRemove(x);
+                              }}
+                              title={withKey(t("machines.removeRun", { name: a.label }), "d")}
+                              aria-label={t("machines.removeRun", { name: a.label })}
+                            >
+                              <XIcon />
+                            </button>
+                          )}
                         </div>
                       );
                     })}
@@ -553,7 +782,7 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                 ))}
               </ul>
 
-              <div className={styles.right}>
+              <div className={styles.right} data-area={frame("right")}>
                 {sel && (
                   <div className={styles.rightHead} onWheel={(e) => scrollWith(outRef.current, e)}>
                     <div className={styles.rightText}>
@@ -601,11 +830,24 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                   {sel && !shown && selFeed.length === 0 && <div className={styles.outputHint}>{t("machines.outputHint")}</div>}
                   {sel && !shown && selFeed.length > 0 && (
                     <div className={styles.runList}>
-                      {selFeed.map((x) => {
+                      {selFeed.map((x, i) => {
                         const a = about(x);
                         const out = outputOf(x);
                         return (
-                          <div key={x.key} className={styles.runRow} data-open={unfolded.has(x.key)} onClick={() => unfold(x.key)} title={a.where}>
+                          <div
+                            key={x.key}
+                            data-row
+                            className={styles.runRow}
+                            data-open={unfolded.has(x.key)}
+                            data-cursor={mode === "inside" && area === "right" && i === cursorAt}
+                            onClick={() => {
+                              unfold(x.key);
+                              setArea("right");
+                              setMode("inside");
+                              setCursor(i);
+                            }}
+                            title={a.where}
+                          >
                             <div className={styles.runHead}>
                               <span className={styles.entryWhen}>{formatDateTime(x.at)}</span>
                               <span className={styles.runLabel}>{a.label}</span>
@@ -655,7 +897,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                   )}
                 </ScrollArea>
                 {shown?.kind === "run" && onContinue && (isGoing(shown.run) || shown.run.sessionId) && (
-                  <div className={styles.foot}>
+                  <div className={styles.foot} ref={footRef} data-area={frame("foot")} onFocus={() => {
+                      setArea("foot");
+                      setMode("type");
+                    }}>
                     <Continue
                       after={shown.run.after || null}
                       onSend={(text, files, after) => {
@@ -667,7 +912,10 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
                 )}
                 {/* under the machine's list, for a machine that runs Claude Code: a prompt for this machine alone */}
                 {sel && !shown && sel.linked && sel.runner && onRun && (
-                  <div className={styles.foot}>
+                  <div className={styles.foot} ref={footRef} data-area={frame("foot")} onFocus={() => {
+                      setArea("foot");
+                      setMode("type");
+                    }}>
                     <Continue key={sel.name} withAfter={false} placeholder={t("machines.machinePromptHint", { name: sel.name })} label={t("machines.machinePrompt", { name: sel.name })} onSend={runOnSel} />
                   </div>
                 )}
@@ -683,6 +931,14 @@ export default function MachinesModal({ isOpen, runs, commands, onRun, onUpload,
         busy={forgetBusy}
         onCancel={() => setForgetting(null)}
         onConfirm={forget}
+      />
+      <ConfirmModal
+        isOpen={!!removing}
+        title={t("machines.removeRunTitle")}
+        message={removing ? t("machines.removeRunConfirm", { name: about(removing).label, when: formatDateTime(removing.at) }) : ""}
+        busy={removeBusy}
+        onCancel={() => setRemoving(null)}
+        onConfirm={remove}
       />
     </>
   );

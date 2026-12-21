@@ -755,4 +755,14 @@ function stopRun(id) {
   return run;
 }
 
-module.exports = { configure, subscribe, listRuns, publicRun, startRun, startPrompt, continueRun, answerRun, stopRun, summarizeTool, FREE_KEY, TITLE_MAX };
+// Remove a run that is over from the runs kept (the Machine runs dialog's ×): gone from the list and
+// from the disk, its own folder with it. A run's record in its task folder (ai/record.js) stays.
+// 409 while it still goes.
+function removeRun(id) {
+  const run = getRun(id);
+  if (run.status === 'running') throw httpError(409, 'This run is still going: stop it first.');
+  runs.delete(run.id);
+  emit('remove', { run: run.id });
+}
+
+module.exports = { configure, subscribe, listRuns, publicRun, startRun, startPrompt, continueRun, answerRun, stopRun, removeRun, summarizeTool, FREE_KEY, TITLE_MAX };

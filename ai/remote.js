@@ -310,6 +310,38 @@ async function stopRun(id) {
   return runs.get(id) || run;
 }
 
+// Remove a run that is over (the Machine runs dialog's ×): the machine removes it from its own runs
+// (session.removeRun), so its next snapshot does not bring it back, and it is gone here at once. A
+// machine that is not connected, or whose tm is older and does not know the command, has it still:
+// it is gone from here until that machine sends its runs again.
+async function removeRun(id) {
+  const run = getRun(id);
+  if (run.status === 'running' || run.status === 'queued') throw httpError(409, 'This run is still going: stop it first.');
+  if (isConnected(run.machine)) {
+    try {
+      await command(run.machine, { type: 'remove', run: id });
+    } catch (e) {
+      if (e.status !== 400 && e.status !== 404) throw e; // an older tm, or a run the machine has no more
+    }
+  }
+  if (runs.get(id) === run) {
+    runs.delete(id);
+    emit('remove', { run: id });
+  }
+}
+
+// Remove a tm command and what it printed (the Machine runs dialog's ×); one still going stays.
+function removeCommand(id) {
+  const c = commands.get(id);
+  if (!c) throw httpError(404, 'No such command.');
+  if (!c.done) throw httpError(409, 'This command is still going.');
+  commands.delete(id);
+  if (commandStore) commandStore.remove(id);
+  for (const fn of listeners) {
+    try { fn('commandRemove', { id }); } catch (e) { /* a dead listener is removed on close */ }
+  }
+}
+
 // Have `machine` remove a run's record (see ai/record.js) from its task folder: the copy here is
 // the machine's to push, so removing it here alone would not last. `task` is { work, repository, rel }.
 function forgetRecord(machine, task, folder) {
@@ -475,4 +507,4 @@ function receive(machine, events) {
   }
 }
 
-module.exports = { configure, subscribe, listRuns, publicRun, has, isConnected, isLinked, connected, connect, receive, startRun, startPrompt, continueRun, answerRun, stopRun, forgetRecord, tmCommand, listCommands, openFolder, openCode, newEvent };
+module.exports = { configure, subscribe, listRuns, publicRun, has, isConnected, isLinked, connected, connect, receive, startRun, startPrompt, continueRun, answerRun, stopRun, removeRun, removeCommand, forgetRecord, tmCommand, listCommands, openFolder, openCode, newEvent };

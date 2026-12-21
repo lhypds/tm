@@ -38,6 +38,9 @@
 //                                    the `command` events that carry what it prints
 //   POST   /api/ai/runs/:id/answer   { pending, decision } or { pending, answers }: answer the run's question; { run }
 //   POST   /api/ai/runs/:id/stop     stop the run; { run }
+//   DELETE /api/ai/runs/:id          remove a run that is over from the runs kept (its record in the task folder
+//                                    stays); { ok: true }. 409 while it goes
+//   DELETE /api/ai/commands/:id      remove a tm command that is over, and what it printed; { ok: true }
 //   POST   /api/ai/runs/:id/file     ?name=<file name>, the raw file as the body: a file to give with the next
 //                                    message of that run; { key, name, size }. Held here until the message comes
 //   POST   /api/ai/runs/:id/continue { prompt, files?, after?, model? }: go on with a run that is over, `prompt` the next message
@@ -378,6 +381,18 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const id = String(req.params.id);
     if (remote.has(id)) return res.json({ run: remote.publicRun(await remote.stopRun(id)) });
     res.json({ run: session.publicRun(session.stopRun(id)) });
+  });
+
+  app.delete('/api/ai/runs/:id', async (req, res) => {
+    const id = String(req.params.id);
+    if (remote.has(id)) await remote.removeRun(id);
+    else session.removeRun(id);
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/ai/commands/:id', (req, res) => {
+    remote.removeCommand(String(req.params.id));
+    res.json({ ok: true });
   });
 
   // A run's record in the task folder (see ai/record.js), named as GET /api/task lists them.

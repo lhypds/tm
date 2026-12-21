@@ -520,6 +520,10 @@
     "here": "このデバイス",
     "forget": "{{name}} を削除",
     "forgetConfirm": "{{name}} をマシン一覧から削除しますか？同期していたフォルダはこのサーバーのものとして残ります。次回の同期でまた表示されます。",
+    "all": "すべてのマシン",
+    "removeRun": "{{name}} を削除",
+    "removeRunTitle": "一覧から削除",
+    "removeRunConfirm": "{{when}} の {{name}} を一覧から削除しますか？タスクフォルダ内の実行記録は残ります。",
     "forgetTitle": "マシンを削除",
     "commandsOnly": "/コマンドのみ：Claude Code を実行するには .env で AI_RUNNER=1 にしてください"
   },

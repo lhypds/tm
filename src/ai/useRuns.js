@@ -81,6 +81,15 @@ export default function useRuns({ onAsk, onEnd } = {}) {
       const { text = "", reset, ...c } = parse(e);
       setCommands((prev) => ({ ...prev, [c.id]: { ...prev[c.id], ...c, text: reset ? text : (prev[c.id]?.text || "") + text } }));
     });
+    es.addEventListener("commandRemove", (e) => {
+      const { id } = parse(e);
+      setCommands((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    });
     es.addEventListener("remove", (e) => {
       const { run } = parse(e);
       going.current.delete(run);

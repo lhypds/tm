@@ -512,3 +512,63 @@
   background: var(--border);
   color: var(--bg);
 }
+
+/* The area the keyboard is on (h j k l move between them, see MachinesModal): a dotted frame around
+   it, a solid one once gone into (enter). Not while typing in a box: the caret says where. */
+[data-area="area"] {
+  outline: 2px dotted var(--muted);
+  outline-offset: 2px;
+}
+
+[data-area="inside"] {
+  outline: var(--line) solid var(--muted);
+  outline-offset: 2px;
+}
+
+.foot[data-area] {
+  outline-offset: -4px;
+}
+
+/* The row the keys are on, inside the machines or the right side's list. */
+.machine[data-cursor="true"],
+.runRow[data-cursor="true"] {
+  background: var(--bg-hover);
+}
+
+/* A machine dragged by its row to another place in the list: faded while dragged, and a line on the
+   row it would go before or after. */
+.machine[data-dragged="true"] {
+  opacity: 0.5;
+}
+
+.machine[data-drop="before"] {
+  box-shadow: inset 0 2px 0 var(--fg);
+}
+
+.machine[data-drop="after"] {
+  box-shadow: inset 0 -2px 0 var(--fg);
+}
+
+/* Remove a thing run that is over: a small cross at the right end of its sub item, under the pointer
+   only, as a machine's forget is. */
+.subRemove {
+  flex: none;
+  display: none;
+  padding: 2px;
+  border: none;
+  background: none;
+  color: var(--muted);
+}
+
+.sub:hover .subRemove {
+  display: inline-flex;
+}
+
+.subRemove:hover {
+  color: var(--err);
+}
+
+.subRemove svg {
+  width: 10px;
+  height: 10px;
+}
