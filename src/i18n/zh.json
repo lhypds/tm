@@ -459,6 +459,7 @@
     "afterPush": "Commit & Push",
     "afterBranch": "New branch",
     "afterPr": "Create PR",
+    "afterMerge": "Merge",
     "model": "模型",
     "modelDefault": "默认",
     "send": "发送（enter）",

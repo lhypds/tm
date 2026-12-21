@@ -199,9 +199,10 @@ function trimBlank(text) {
 // What Claude can be told to do with its changes: the web UI's checkboxes under the prompt, any of
 // them or none, in the order they are done. "branch" switches to a new branch before the work (and no
 // more: alone, nothing is committed), "push" commits the changes once the work is done and pushes
-// them, "pr" opens a pull request then. Each does only its own step. Ticked together they are one string, in
-// this order, joined by commas ("branch,push", "branch,pr"...).
-const AFTER_STEPS = ['branch', 'push', 'pr'];
+// them, "pr" opens a pull request then, "merge" merges it (the pull request; without one, the new
+// branch into the branch it started from; with neither, nothing). Each does only its own step. Ticked
+// together they are one string, in this order, joined by commas ("branch,push", "branch,pr"...).
+const AFTER_STEPS = ['branch', 'push', 'pr', 'merge'];
 
 // `after` as given (by the API, say: one step, steps joined by commas, or a list of them): the steps
 // of AFTER_STEPS it names, in their order, joined by commas; null when it names none (nothing after).
@@ -218,11 +219,16 @@ function afterText(after) {
   const branch = steps.includes('branch');
   const push = steps.includes('push');
   const pr = steps.includes('pr');
+  const merge = steps.includes('merge');
   const out = [];
   if (branch) out.push('Before you start, create a new branch for this task from the current one and switch to it: do the work on it.');
   if (push) out.push(`When the work is done, commit every change you made with a clear commit message and push ${branch ? 'the branch' : 'the commit to the remote of the current branch'}.`);
-  if (pr) out.push(`${push ? 'Then' : 'When the work is done,'} open a pull request for the current branch against ${branch ? 'the branch you started from' : 'the repository\'s default branch'} (\`gh pr create\`), with the task as its description. Do not merge it.`);
-  if (!push && !pr && branch) out.push('Do not commit the changes.');
+  if (pr) out.push(`${push ? 'Then' : 'When the work is done,'} open a pull request for the current branch against ${branch ? 'the branch you started from' : 'the repository\'s default branch'} (\`gh pr create\`), with the task as its description. ${merge ? 'Then merge it (`gh pr merge`), and if it cannot be merged (checks failing, conflicts, not allowed) leave it open and say why.' : 'Do not merge it.'}`);
+  // Without a new branch the work stays on the branch the folder is on: on main, master or develop
+  // there is nothing to open a pull request from, so there is none (and nothing to merge).
+  if (pr && !branch) out.push(`But first check the current branch (\`git branch --show-current\`): if it is main, master or develop, do not open a pull request${merge ? ' and do not merge anything' : ''}, and end your reply by telling the user that no pull request was created because the work is on that branch itself.`);
+  else if (merge && branch) out.push(`${push ? 'Then' : 'When the work is done, commit every change you made on the new branch with a clear commit message (do not push it),'} switch back to the branch you started from and merge the new branch into it${push ? ', then push it' : ''}. If it does not merge cleanly, stop and say why.`);
+  if (!push && !pr && !merge && branch) out.push('Do not commit the changes.');
   if (push && !pr) out.push('Do not open a pull request.');
   return out.join('\n');
 }

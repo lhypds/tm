@@ -459,6 +459,7 @@
     "afterPush": "Commit & Push",
     "afterBranch": "New branch",
     "afterPr": "Create PR",
+    "afterMerge": "Merge",
     "model": "モデル",
     "modelDefault": "デフォルト",
     "send": "送信（enter）",

@@ -459,6 +459,7 @@
     "afterPush": "Commit & Push",
     "afterBranch": "New branch",
     "afterPr": "Create PR",
+    "afterMerge": "Merge",
     "model": "Model",
     "modelDefault": "default",
     "send": "Send (enter)",

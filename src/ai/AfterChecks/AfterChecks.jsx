@@ -5,7 +5,7 @@ import { Checkbox } from "@ui";
 // "branch" switch to a new branch before the work (alone, nothing is committed), "push" commit and push, "pr" a pull request. Any of them, or none; ticked
 // together they are one string, in this order, joined by commas ("branch,push"), as ai/task.js
 // afterOf reads it. null is nothing.
-export const AFTER_STEPS = ["branch", "push", "pr"];
+export const AFTER_STEPS = ["branch", "push", "pr", "merge"]; // "merge" merges the pull request (see ai/task.js)
 
 // `after` (a string as above, null, anything else) as the steps it names, in their order.
 export const afterSteps = (after) => {
@@ -20,10 +20,10 @@ export const withStep = (after, step, on) => {
   return AFTER_STEPS.filter((s) => steps.includes(s)).join(",") || null;
 };
 
-const LABELS = { push: "ai.afterPush", branch: "ai.afterBranch", pr: "ai.afterPr" };
-export const SHOWN = ["branch", "push", "pr"]; // as they are laid out, left to right
+const LABELS = { push: "ai.afterPush", branch: "ai.afterBranch", pr: "ai.afterPr", merge: "ai.afterMerge" };
+export const SHOWN = ["branch", "push", "pr", "merge"]; // as they are laid out, left to right
 
-// The three checkboxes under a prompt, "New branch", "Commit & Push" and "Create PR", each on its
+// The four checkboxes under a prompt, "New branch", "Commit & Push", "Create PR" and "Merge", each on its
 // own: `after` is what they say (see above), onChange(after) gets it as one is ticked or unticked.
 // They come side by side, without a box of their own: the caller lays them out. `cursor` is the
 // index of the one the keys are on (see SHOWN), which has `cursorClassName` too.
