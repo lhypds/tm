@@ -14,7 +14,7 @@ export const isMachineRun = (r) => !!r?.task?.free && !r.task.work;
 // long as the page is open: `runs` is every run the server has, by id, each with its transcript
 // (`items`) and its `pending` question. runFor(task) is the latest run of a task of the list (by
 // its space and rel), start / answer / goOn / stop act on one (an error shows as a toast); start(task, after,
-// machine, files) takes what Claude should do with its changes once done ("push", "branch", "pr" or null, see
+// machine, files) takes what Claude should do with its changes once done ("branch", "push", "pr", joined by commas, or null, see
 // api.startRun), for a folder two machines sync, the one to run on (null: the server picks), and the
 // Files given with the run (dropped under the prompt), which are sent first.
 // startOn(machine, prompt) starts a run on no task, on a machine (the Machines dialog);
@@ -175,7 +175,7 @@ export default function useRuns({ onAsk, onEnd } = {}) {
 
   // Go on with a run that is over, `prompt` the next message of its conversation, `files` the Files
   // given with it, sent first (see api.continueRun, api.uploadRunFile), and `after` what Claude does
-  // with its changes once this turn is done ("push", "branch", "pr" or null): whether it was taken.
+  // with its changes once this turn is done ("branch", "push", "pr", joined by commas, or null): whether it was taken.
   const goOn = useCallback(async (run, prompt, files = [], after = null) => {
     try {
       const keys = [];

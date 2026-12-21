@@ -209,7 +209,7 @@ function fail(run, error) {
 // forgotten and the refusal thrown). `task` is { work, repository, rel, id, title, key } as the
 // browser names the task, `taskDir` the copy's folder here, `files` the task's text files as they
 // are here ({ "task.txt": text, "prompt.txt": text | null }), written there before the run, and
-// `after` what Claude is told to do with its changes once done ("push", "branch", "pr" or null; see ai/task.js).
+// `after` what Claude is told to do with its changes once done ("branch", "push", "pr", joined by commas, or null; see ai/task.js afterOf).
 // `window` false asks the machine to open no terminal window for the run (asked by a browser on that
 // very machine, see server/ai/ai.js), as does `window` in startPrompt. `given` ([{ name, data: Buffer }])
 // are the files given with the run (dropped under the prompt), which go to the machine in the
@@ -286,7 +286,7 @@ async function answerRun(id, pendingId, body) {
 // Go on with a run that is over, on its machine (see session.continueRun): `prompt` is the next
 // message of its conversation, `files` ([{ name, data: Buffer }]) what was dropped with it, which
 // go to the machine in the command (base64), to be written into the turn's folder there, and `after`
-// what Claude does with its changes once done ("push", "branch", "pr" or null), `model` the model the turn is run with.
+// what Claude does with its changes once done ("branch", "push", "pr", joined by commas, or null), `model` the model the turn is run with.
 async function continueRun(id, prompt, files = [], after = null, model = null) {
   const run = getRun(id);
   if (run.status === 'queued') throw httpError(409, 'This run has not started yet.'); // running: the machine keeps the message for the next turn

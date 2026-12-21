@@ -50,7 +50,7 @@ const path = require('path');
 
 const { TASK_FILE, PROMPT_FILE, clearPrompt } = require('../utils/task');
 const { appendLog } = require('../utils/logfile');
-const { q, samePath, describeRun, AFTER, afterOf, modelOf } = require('./task');
+const { q, samePath, describeRun, afterOf, afterText, modelOf } = require('./task');
 const record = require('./record');
 const { createStore, recent } = require('./store');
 
@@ -250,7 +250,7 @@ const taskKey = (t) => `${t.work}/${t.repository || ''}/${t.rel}`;
 // { work, repository, rel } as the task APIs name the task. 409 while the task has a run going.
 // `id` names the run when the caller has a name for it already (a run asked for by another tm server,
 // see ai/runner.js); else one is made up. `after` is what Claude is told to do with its changes once
-// the work is done ("push", "branch" or "pr", see ai/task.js), or nothing. `files` ([{ name, data: Buffer }])
+// the work is done ("branch", "push", "pr", joined by commas, see ai/task.js afterOf), or nothing. `files` ([{ name, data: Buffer }])
 // are the files given with the run, dropped under the task's prompt: the run's record folder is made
 // at once, with them in it (ai/record.js beginRun), and claude is told where they are, to read them.
 // The task's prompt.txt is emptied once the run has begun: the run has its text. `model` is the
@@ -289,7 +289,7 @@ function startRun({ space, taskDir, taskRef, id = null, after = null, model = nu
     task: { ...taskRef, id: d.task.id, title: d.title, key },
     cwd: d.cwd,
     taskDir,
-    after: d.after,    // "push", "branch", "pr" or null: what Claude was told to do with its changes after
+    after: d.after,    // "branch", "push", "pr" joined by commas, or null: what Claude was told to do with its changes after
     use: modelOf(model),  // the model asked for, null for claude's default (`model` is the one it says it is)
     files: { [TASK_FILE]: readText(path.join(taskDir, TASK_FILE)), [PROMPT_FILE]: d.prompt },  // the task's own files as they are, for the record
     input: d.text      // the first prompt claude was given, for the record
@@ -461,7 +461,7 @@ function runDir(run) {
 // started again on the run's session, and `files` ([{ name, data: Buffer }]) what was dropped with
 // it. The turn has a folder of its own in the run's (see runDir), with the prompt and the files as
 // they are; claude is told where the files are, then what to do with its changes once this turn's
-// work is done (`after`: "push", "branch", "pr" or null, see task.js AFTER; the run's own from here on). The
+// work is done (`after`: "branch", "push", "pr", joined by commas, or null, see task.js afterOf; the run's own from here on). The
 // run is running again, as when it began. Given while the run still goes, the message waits (its
 // item in the transcript says so, `queued`) and is the next turn as soon as this one is done; it is
 // dropped (`cancelled`) when the run is stopped or fails instead. 409 when the run has no session (it
@@ -492,7 +492,7 @@ function continueRun(id, prompt, files = [], after = null, model = null) {
   const text = [
     typed,
     paths.length ? `Attached files (read them):\n${paths.map(p => `- ${p}`).join('\n')}` : '',
-    AFTER[after] ? `## After\n${AFTER[after]}` : ''
+    afterText(after) ? `## After\n${afterText(after)}` : ''
   ].filter(Boolean).join('\n\n');
   const item = { type: 'user', text: typed, files: turn.files, folder: turn.folder, input: text };
   if (going) {

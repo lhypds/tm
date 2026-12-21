@@ -2,9 +2,8 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { BrainIcon, CodeIcon, FolderIcon, TrashIcon } from "@components/icons";
 import Attachments, { liveRun, lastPromptOf } from "@components/Attachments";
-import { RunButton, RunList, PromptTools } from "@ai";
+import { RunButton, RunList, PromptTools, AfterChecks } from "@ai";
 import { modKey, withKey } from "@utils/keys";
-import { Checkbox } from "@ui";
 import styles from "./panel.module.css";
 
 const NO_FILES = [];
@@ -27,9 +26,9 @@ const NO_FILES = [];
 // dropped there or on the prompt, or picked; onPromptFiles(list) changes them): listed as a new task's
 // are, each with its × that takes it back, they wait in the page until the run starts, then go into
 // the run's record folder (.claude_<time>), where Claude is told to read them. Then three checkboxes say what Claude does with its changes once the
-// work is done (`after`: "push" commits and pushes, "branch" makes a branch, commits and pushes it, "pr"
-// makes a branch, commits and opens a pull request, null nothing; onAfter(value) changes it): one of
-// them, so ticking one unticks the others. Then the task's past runs (`attachments.runs`, the records kept in its
+// work is done (`after`: "branch" makes a new branch, "push" commits and pushes, "pr" opens a pull
+// request, some of them joined by commas, null nothing; see AfterChecks; onAfter(value) changes it):
+// each ticked on its own. Then the task's past runs (`attachments.runs`, the records kept in its
 // folder) are listed as the files are (RunList): a click on one opens it in the dialog (onRun(task, folder)),
 // its × removes it (onForgetRun(record), which asks first), and `selectedRun` is the folder of the one
 // the keyboard is on (j / k walk them after the prompt), highlighted as a chosen file is.
@@ -246,18 +245,10 @@ export default function TaskPanel({
                   onRemovePending={(i) => onPromptFiles(promptFiles.filter((_, j) => j !== i))}
                   onPreview={onPreview}
                 />
-                {/* what to do with the changes after the work: one of the three, or none; at the
+                {/* what to do with the changes after the work: any of the three, or none; at the
                     right end the model and enter, which runs the prompt as cmd/ctrl+enter does */}
                 <div className={styles.after}>
-                  <Checkbox className={styles.afterCheck} checked={after === "push"} onChange={(on) => onAfter(on ? "push" : null)}>
-                    {t("ai.afterPush")}
-                  </Checkbox>
-                  <Checkbox className={styles.afterCheck} checked={after === "branch"} onChange={(on) => onAfter(on ? "branch" : null)}>
-                    {t("ai.afterBranch")}
-                  </Checkbox>
-                  <Checkbox className={styles.afterCheck} checked={after === "pr"} onChange={(on) => onAfter(on ? "pr" : null)}>
-                    {t("ai.afterPr")}
-                  </Checkbox>
+                  <AfterChecks className={styles.afterCheck} after={after} onChange={onAfter} />
                   <PromptTools disabled={!!noRunner && !(run && (run.status === "running" || run.status === "queued"))} onSubmit={() => promptSubmit.current?.()} />
                 </div>
                 {over === "prompt" && <div className={styles.dropOverlay} />}

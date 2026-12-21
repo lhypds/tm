@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
-import { Checkbox, TextArea } from "@ui";
+import { TextArea } from "@ui";
 import { XIcon } from "@components/icons";
 import PromptTools from "../PromptTools";
+import AfterChecks from "../AfterChecks";
 import styles from "./continue.module.css";
 
 // Under a run's transcript, at the bottom of the run dialog and of the Machine runs dialog's right
@@ -13,8 +14,9 @@ import styles from "./continue.module.css";
 // given with it: files and images dropped on the box, or pasted into it, are listed by name under the
 // box, each with a cross that takes it back. Under the box too, at the left of that list, three
 // checkboxes, what Claude does with its changes once this turn's work is done, as the new task
-// dialog has under its prompt: "Commit & Push", "New branch" and "Create PR", one of them or none, ticked
-// as the run was told (`after`: "push", "branch", "pr" or null; onSend(text, files, after), resolving to
+// dialog has under its prompt: "Commit & Push", "New branch" and "Create PR", each on its own, ticked
+// as the run was told (`after`: "branch", "push", "pr", some of them joined by commas, or null; see
+// AfterChecks; onSend(text, files, after), resolving to
 // whether it was taken: the box and the list are emptied then, the ticks stay). The files go into the
 // folder of that turn, in the run's own (see ai/session.js continueRun), and Claude is told to read
 // them. Files alone can be sent, with nothing typed.
@@ -101,15 +103,7 @@ export default function Continue({ after: given = null, withAfter = true, placeh
       <div className={styles.under}>
         {withAfter && (
           <div className={styles.after}>
-            <Checkbox checked={after === "push"} disabled={busy} onChange={(on) => setAfter(on ? "push" : null)}>
-              {t("ai.afterPush")}
-            </Checkbox>
-            <Checkbox checked={after === "branch"} disabled={busy} onChange={(on) => setAfter(on ? "branch" : null)}>
-              {t("ai.afterBranch")}
-            </Checkbox>
-            <Checkbox checked={after === "pr"} disabled={busy} onChange={(on) => setAfter(on ? "pr" : null)}>
-              {t("ai.afterPr")}
-            </Checkbox>
+            <AfterChecks after={after} disabled={busy} onChange={setAfter} />
           </div>
         )}
         <Given files={files} busy={busy} onRemove={(i) => setFiles((old) => old.filter((_, k) => k !== i))} />

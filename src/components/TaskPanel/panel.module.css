@@ -18,7 +18,7 @@
 }
 
 /* Under the prompt's text: the three checkboxes saying what Claude does with its changes after the work
-   (commit and push, or a pull request), on one line, before the runs; at the right end the model
+   (commit and push, a new branch, a pull request, each on its own), on one line, before the runs; at the right end the model
    and enter (see PromptTools). */
 .after {
   flex: none;

@@ -1,12 +1,13 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Checkbox, Modal, showToast } from "@ui";
+import { Modal, showToast } from "@ui";
 import Attachments from "@components/Attachments";
 import PathPicker from "./PathPicker";
 import { BrainIcon, CodeIcon, FolderIcon, TrashIcon } from "@components/icons";
 import { moveIndex, withKey } from "@utils/keys";
 import { nameTask } from "@ai/api";
 import PromptTools from "@ai/PromptTools";
+import AfterChecks from "@ai/AfterChecks";
 import styles from "./editor.module.css";
 
 const NO_FILES = [];
@@ -114,8 +115,8 @@ function HeaderButton({ label, keys, dot, pressed, disabled, onClick, children }
 // pointer is on it, and while it works, a dotted frame is drawn around the task's text, just outside
 // it, with a dotted line up to it from the brain: what it writes into (see Aim). Under its prompt
 // are three checkboxes, what Claude does with its changes once the work is done: "Commit & Push"
-// (ticked as the dialog opens), "New branch" and "Create PR", one of them or none; onSave gets it as
-// `after` ("push", "branch", "pr" or null). With a prompt typed there is also "Execute", beside the button:
+// (ticked as the dialog opens), "New branch" and "Create PR", each on its own; onSave gets them as
+// `after` ("branch", "push", "pr", some of them joined by commas, or null; see AfterChecks). With a prompt typed there is also "Execute", beside the button:
 // onExecute({ text, prompt, after }) runs Claude Code with the prompt (the text, when there is one,
 // as its context) and creates no task. It is greyed out while `noRunner` says nothing can run.
 // An existing task also has, beside the title, programming (onCode(task): its repository's source
@@ -594,23 +595,11 @@ export default function TaskEditorModal({
               onRemovePending={(i) => setGivenFiles(givenFiles.filter((_, j) => j !== i))}
               onPreview={onPreview}
             />
-            {/* a new task's: what to do with the changes after the work, one of the three or none; at
+            {/* a new task's: what to do with the changes after the work, any of the three or none; at
                 the right end the model and enter, which saves and executes as cmd/ctrl+enter does
                 (see PromptTools) */}
             <div className={styles.after}>
-              {!task && (
-                <>
-                  <Checkbox checked={after === "push"} onChange={(on) => setAfter(on ? "push" : null)}>
-                    {t("ai.afterPush")}
-                  </Checkbox>
-                  <Checkbox checked={after === "branch"} onChange={(on) => setAfter(on ? "branch" : null)}>
-                    {t("ai.afterBranch")}
-                  </Checkbox>
-                  <Checkbox checked={after === "pr"} onChange={(on) => setAfter(on ? "pr" : null)}>
-                    {t("ai.afterPr")}
-                  </Checkbox>
-                </>
-              )}
+              {!task && <AfterChecks after={after} onChange={setAfter} />}
               <PromptTools disabled={!going && (busy || !execute || !!noRunner)} onSubmit={runNow} />
             </div>
           </>
