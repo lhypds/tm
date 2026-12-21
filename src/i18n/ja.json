@@ -506,7 +506,7 @@
     "title": "マシン",
     "runTitle": "マシン実行",
     "prompt": "このマシンで Claude に何をさせますか？",
-    "promptHint": "Claude へのプロンプト、または /コマンド。Enter で実行、⌘ / ctrl + enter で改行。",
+    "promptHint": "Claude へのプロンプト、または /コマンド。Enter または ⌘ / ctrl + enter で実行、shift + enter で改行。",
     "none": "このサーバーと同期しているマシンはまだありません",
     "output": "実行結果",
     "outputHint": "/コマンドが各マシンで出力した内容がここに表示されます。",

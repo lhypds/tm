@@ -72,7 +72,7 @@ function readPicked() {
 // The machines and what Claude Code runs on them, opened from the header ("Machine runs"): the prompt
 // in the first row, and under it two sides.
 //
-// The prompt: enter runs it (⌘ / ctrl + enter, or shift + enter, makes a new line; there is no run
+// The prompt: enter runs it, and so does ⌘ / ctrl + enter, also from outside its text (shift + enter makes a new line; there is no run
 // button), which starts Claude Code with it on every machine ticked, with the files given with it:
 // files and images dropped on the box, or pasted into it, listed under it by name, each with a cross
 // that takes it back; they are sent once (onUpload(files), resolving to their keys, null when
@@ -623,6 +623,11 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
       back();
       return true;
     }
+    // ⌘ / ctrl + enter on the prompt, the files given with it or "On all machines" runs what is typed
+    if (name === "cmd+enter" && (area === "prompt" || area === "files" || area === "all")) {
+      run();
+      return true;
+    }
     const dir = DIRECTION[name];
     // A checkbox or button clicked keeps the focus, and enter and space would then be its own, not
     // the area's the keys are moved to: it lets go of it.
@@ -779,9 +784,9 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                    // a new line, as plain enter is elsewhere (shift + enter too, by itself): enter runs
+                    // ⌘ / ctrl + enter runs it, as it does from outside the text (shift + enter makes a new line)
                     e.preventDefault();
-                    if (!document.execCommand("insertText", false, "\n")) e.currentTarget.setRangeText("\n", e.currentTarget.selectionStart, e.currentTarget.selectionEnd, "end");
+                    run();
                   } else if (e.key === "Tab" && !e.shiftKey && !prompt && sent) {
                     e.preventDefault();
                     setPrompt(sent);
