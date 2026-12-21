@@ -522,6 +522,7 @@
     "forgetConfirm": "把 {{name}} 从机器列表中移除？它同步过的文件夹会保留，归这台服务器所有。它下次同步时会重新出现。",
     "all": "在所有机器上运行",
     "removeRun": "移除 {{name}}",
+    "showRun": "查看这次运行",
     "removeRunTitle": "从列表中移除",
     "removeRunConfirm": "把 {{when}} 的 {{name}} 从列表中移除？任务文件夹里的运行记录会保留。",
     "forgetTitle": "移除机器",

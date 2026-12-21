@@ -522,6 +522,7 @@
     "forgetConfirm": "{{name}} をマシン一覧から削除しますか？同期していたフォルダはこのサーバーのものとして残ります。次回の同期でまた表示されます。",
     "all": "すべてのマシンで実行",
     "removeRun": "{{name}} を削除",
+    "showRun": "この実行を表示",
     "removeRunTitle": "一覧から削除",
     "removeRunConfirm": "{{when}} の {{name}} を一覧から削除しますか？タスクフォルダ内の実行記録は残ります。",
     "forgetTitle": "マシンを削除",

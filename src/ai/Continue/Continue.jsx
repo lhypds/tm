@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
 import { TextArea } from "@ui";
 import { XIcon } from "@components/icons";
 import PromptTools from "../PromptTools";
-import AfterChecks from "../AfterChecks";
+import AfterChecks, { SHOWN, afterSteps, withStep } from "../AfterChecks";
 import styles from "./continue.module.css";
 
 // Under a run's transcript, at the bottom of the run dialog and of the Machine runs dialog's right
@@ -28,7 +28,12 @@ import styles from "./continue.module.css";
 //
 // Under the box, at the right end of that row: the model Claude is run with, and an enter button
 // that sends (see PromptTools).
-export default function Continue({ after: given = null, withAfter = true, placeholder, label, onSend }) {
+//
+// For the keyboard of the dialog it is in: `checkAt` is the index of the checkbox the keys are on
+// (null: none), drawn with `checkClassName` too, and the ref's toggle(i) ticks or unticks one;
+// `fileAt` the file given the keys are on (drawn with `checkClassName` too), the ref's files() the
+// files given and removeFile(i) takes one back.
+export default forwardRef(function Continue({ after: given = null, withAfter = true, placeholder, label, onSend, checkAt = null, fileAt = null, checkClassName }, ref) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [files, setFiles] = useState([]); // the Files to give with the message
@@ -38,6 +43,18 @@ export default function Continue({ after: given = null, withAfter = true, placeh
   useEffect(() => {
     setAfter(given);
   }, [given]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      toggle: (i) => {
+        const step = SHOWN[i];
+        if (step && !busy) setAfter((a) => withStep(a, step, !afterSteps(a).includes(step)));
+      },
+      files: () => files,
+      removeFile: (i) => !busy && setFiles((old) => old.filter((_, k) => k !== i)),
+    }),
+    [busy, files],
+  );
   const send = async () => {
     if (busy || (!text.trim() && !files.length)) return;
     setBusy(true);
@@ -98,30 +115,31 @@ export default function Continue({ after: given = null, withAfter = true, placeh
           }
         }}
       />
-      {/* under the box: what to do after, at its right the files given, and at the right end the
+      {/* under the box: the files given, one a row; then what to do after, and at the right end the
           model and enter */}
+      <Given files={files} busy={busy} cursor={fileAt} cursorClassName={checkClassName} onRemove={(i) => setFiles((old) => old.filter((_, k) => k !== i))} />
       <div className={styles.under}>
         {withAfter && (
           <div className={styles.after}>
-            <AfterChecks after={after} disabled={busy} onChange={setAfter} />
+            <AfterChecks after={after} disabled={busy} onChange={setAfter} cursor={checkAt} cursorClassName={checkClassName} />
           </div>
         )}
-        <Given files={files} busy={busy} onRemove={(i) => setFiles((old) => old.filter((_, k) => k !== i))} />
         <PromptTools disabled={busy || (!text.trim() && !files.length)} onSubmit={send} />
       </div>
     </div>
   );
-}
+});
 
-// The Files to give with a prompt or a message, by name under its box, each with a cross that takes
-// it back (onRemove(index)); nothing while there is none.
-export function Given({ files, busy, onRemove }) {
+// The Files to give with a prompt or a message, by name under its box, one a row, each with a cross
+// that takes it back (onRemove(index)); nothing while there is none. `cursor` is the index of the one
+// the keys are on, which has `cursorClassName` too.
+export function Given({ files, busy, onRemove, cursor = null, cursorClassName }) {
   const { t } = useTranslation();
   if (!files.length) return null;
   return (
     <ul className={styles.given}>
       {files.map((f, i) => (
-        <li key={i} className={styles.givenFile}>
+        <li key={i} className={[styles.givenFile, i === cursor && cursorClassName].filter(Boolean).join(" ")}>
           <span className={styles.givenName} title={f.name}>
             {f.name}
           </span>

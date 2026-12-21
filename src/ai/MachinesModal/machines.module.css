@@ -197,7 +197,7 @@
   gap: 8px;
   min-width: 0;
   padding: 8px 12px;
-  border-bottom: var(--line) solid var(--soft-line);
+  border-bottom: var(--line) solid var(--border);
 }
 
 .rightText {
@@ -298,8 +298,8 @@
   cursor: pointer;
 }
 
-.runRow + .runRow {
-  border-top: var(--line) solid var(--soft-line);
+.runRow {
+  border-bottom: var(--line) solid var(--soft-line);
 }
 
 .runHead {
@@ -410,6 +410,16 @@
   white-space: nowrap;
 }
 
+/* In the list, how it went is a link (underlined): a click shows that run whole. */
+.entryState[data-link="true"] {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .entryState[data-tone="muted"] {
   color: var(--muted);
 }
@@ -513,20 +523,26 @@
   color: var(--bg);
 }
 
-/* The area the keyboard is on (h j k l move between them, see MachinesModal): a dotted frame around
-   it, a solid one once gone into (enter). Not while typing in a box: the caret says where. */
-[data-area="area"] {
-  outline: 2px dotted var(--muted);
-  outline-offset: 2px;
+/* Where the keys are (see MachinesModal): a text box they are on, not typed in yet, is grey, as the
+   right side's head is while they are on that side. */
+.promptWrap[data-on="true"] textarea,
+.foot[data-on="true"] textarea {
+  background-color: var(--bg-alt);
 }
 
-[data-area="inside"] {
-  outline: var(--line) solid var(--muted);
-  outline-offset: 2px;
+/* "On all machines" under the prompt, grey while the keys are on it (space ticks it). */
+.all {
+  flex: none;
+  display: inline-flex;
+  padding: 2px 4px;
+  margin-left: -4px;
 }
 
-.foot[data-area] {
-  outline-offset: -4px;
+.outputBody[data-on="true"],
+.all[data-on="true"],
+.checkOn,
+.rightHead[data-on="true"] {
+  background: var(--bg-hover);
 }
 
 /* The row the keys are on, inside the machines or the right side's list. */

@@ -1752,7 +1752,7 @@ export default function Home({ all = false }) {
       adding ||
       editingRepository ||
       analysisOpen ||
-      machinesOpen ||
+      (machinesOpen && !preview) || // a file given there, previewed over it: the preview's keys
       machineRunId ||
       command !== null
     )
@@ -1803,7 +1803,7 @@ export default function Home({ all = false }) {
     }
     if (preview) {
       // j / k step to the next / previous file of the task the preview came from
-      const list = (creating ? [] : peek ? peekFiles : fileList).filter((f) => !f.isDir && previewKind(f.name));
+      const list = (creating || preview.local ? [] : peek ? peekFiles : fileList).filter((f) => !f.isDir && previewKind(f.name));
       const move = moveIndex(name, list.findIndex((f) => f.rel === preview.rel), list.length);
       if (move !== null) {
         if (move >= 0 && list[move].rel !== preview.rel) {
@@ -2799,6 +2799,7 @@ export default function Home({ all = false }) {
       {/* the machines, what runs on them (every run, on a task or not), and a prompt to run on them */}
       <MachinesModal
         isOpen={machinesOpen}
+        paused={!!preview}
         runs={ai.runs}
         commands={ai.commands}
         onRun={ai.startOn}
@@ -2807,6 +2808,7 @@ export default function Home({ all = false }) {
         onAnswer={ai.answer}
         onContinue={ai.goOn}
         onForget={reload}
+        onPreview={setPreview}
         onClose={() => {
           setMachinesOpen(false);
           closeMachineRun();

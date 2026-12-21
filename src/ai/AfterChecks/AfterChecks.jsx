@@ -21,16 +21,17 @@ export const withStep = (after, step, on) => {
 };
 
 const LABELS = { push: "ai.afterPush", branch: "ai.afterBranch", pr: "ai.afterPr" };
-const SHOWN = ["push", "branch", "pr"]; // as they are laid out, left to right
+export const SHOWN = ["push", "branch", "pr"]; // as they are laid out, left to right
 
 // The three checkboxes under a prompt, "Commit & Push", "New branch" and "Create PR", each on its
 // own: `after` is what they say (see above), onChange(after) gets it as one is ticked or unticked.
-// They come side by side, without a box of their own: the caller lays them out.
-export default function AfterChecks({ after, onChange, disabled = false, className }) {
+// They come side by side, without a box of their own: the caller lays them out. `cursor` is the
+// index of the one the keys are on (see SHOWN), which has `cursorClassName` too.
+export default function AfterChecks({ after, onChange, disabled = false, className, cursor = null, cursorClassName }) {
   const { t } = useTranslation();
   const steps = afterSteps(after);
-  return SHOWN.map((step) => (
-    <Checkbox key={step} className={className} checked={steps.includes(step)} disabled={disabled} onChange={(on) => onChange(withStep(after, step, on))}>
+  return SHOWN.map((step, i) => (
+    <Checkbox key={step} className={[className, i === cursor && cursorClassName].filter(Boolean).join(" ") || undefined} checked={steps.includes(step)} disabled={disabled} onChange={(on) => onChange(withStep(after, step, on))}>
       {t(LABELS[step])}
     </Checkbox>
   ));
