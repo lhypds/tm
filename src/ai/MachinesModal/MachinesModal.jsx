@@ -822,6 +822,10 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
                     data-drop={dropGap === i ? "before" : dropGap === rows.length && i === rows.length - 1 ? "after" : undefined}
                     onDragOver={(e) => {
                       if (!drag) return;
+                      // The drag is the dialog's alone, here and in the drop: a browser extension that
+                      // takes every drag of a text left to the document makes it a copy, which the
+                      // row does not allow its drag, and the drop then never comes (as in the Scheduler).
+                      e.stopPropagation();
                       e.preventDefault();
                       e.dataTransfer.dropEffect = "move";
                       const box = e.currentTarget.getBoundingClientRect();
@@ -830,6 +834,7 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
                     }}
                     onDrop={(e) => {
                       if (!drag) return;
+                      e.stopPropagation(); // see the dragover
                       e.preventDefault();
                       drop();
                     }}
