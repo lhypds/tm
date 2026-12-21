@@ -623,6 +623,9 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
       return true;
     }
     const dir = DIRECTION[name];
+    // A checkbox or button clicked keeps the focus, and enter and space would then be its own, not
+    // the area's the keys are moved to: it lets go of it.
+    if (dir) document.activeElement?.blur?.();
     // The list of a machine on the right: j / k go from row to row as soon as the keys are on it, and
     // on past its first or last row to the area that way.
     if (area === "content" && listed.length && (dir === "j" || dir === "k")) {
@@ -634,7 +637,9 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
       return true;
     }
     if (mode === "inside" && (dir === "j" || dir === "k")) {
-      moveRow(dir);
+      // k on the first row of the machines goes on up, to "On all machines"
+      if (area === "machines" && dir === "k" && stepAt === 0) moveArea(dir);
+      else moveRow(dir);
       return true;
     }
     // space on "On all machines" ticks them all (or unticks them); anywhere else but in a text box it
@@ -688,6 +693,7 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
       }
     }
     if (dir) moveArea(dir);
+    else if (name === "enter" && !area) enterArea("prompt"); // nothing has the keys: into the prompt
     else if (name === "enter" && (area === "prompt" || area === "foot" || area === "machines" || area === "right" || area === "content")) enterArea(area);
     else return false;
     return true;
@@ -708,7 +714,14 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
   return (
     <>
       <Modal isOpen={isOpen} onClose={onClose} title={t("machines.runTitle")} className={styles.modal} onEscape={escape}>
-        <div className={styles.body}>
+        <div
+          className={styles.body}
+          onClick={(e) => {
+            // a checkbox ticked with the mouse does not keep the focus: enter would be its own then,
+            // and not go into the prompt (a click by the keyboard has no detail)
+            if (e.detail && e.target.matches?.('input[type="checkbox"]')) e.target.blur();
+          }}
+        >
           <div className={styles.top}>
             <div
               className={styles.promptWrap}
