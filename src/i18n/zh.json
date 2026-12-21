@@ -520,7 +520,7 @@
     "here": "本机",
     "forget": "移除 {{name}}",
     "forgetConfirm": "把 {{name}} 从机器列表中移除？它同步过的文件夹会保留，归这台服务器所有。它下次同步时会重新出现。",
-    "all": "所有机器",
+    "all": "在所有机器上运行",
     "removeRun": "移除 {{name}}",
     "removeRunTitle": "从列表中移除",
     "removeRunConfirm": "把 {{when}} 的 {{name}} 从列表中移除？任务文件夹里的运行记录会保留。",

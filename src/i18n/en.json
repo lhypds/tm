@@ -520,7 +520,7 @@
     "here": "this device",
     "forget": "Remove {{name}}",
     "forgetConfirm": "Remove {{name}} from the machines? The folders it synced are kept, as this server's own. It is back at its next sync.",
-    "all": "All machines",
+    "all": "On all machines",
     "removeRun": "Remove {{name}}",
     "removeRunTitle": "Remove from the list",
     "removeRunConfirm": "Remove {{name}} of {{when}} from the list? A run's record in its task folder stays.",

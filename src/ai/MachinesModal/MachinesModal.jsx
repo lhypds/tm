@@ -133,7 +133,7 @@ function readPicked() {
 // /api/ai/machines/<name>): gone for good, it would stay in the list otherwise. onForget(name) then
 // tells the page, whose tree named the machine beside the folders it synced.
 //
-// Under the prompt, at the left, "All machines": ticked while every machine that can be is, a tick
+// Under the prompt, at the left, "On all machines": ticked while every machine that can be is, a tick
 // ticks them all and an untick unticks them all; unticking one machine unticks it too. The machines
 // are in the order they were dragged into (by their row; kept in the browser), the others after them.
 //
