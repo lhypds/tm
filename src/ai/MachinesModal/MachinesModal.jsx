@@ -384,6 +384,17 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
     }
     setDrag(null);
   };
+  // Where the machine dragged would go, as the gap between rows (0 above the first, rows.length under
+  // the last): after one row and before the next are the same gap, so the line is drawn in one place.
+  // null when it is over nothing, or when dropping it there would leave it where it is.
+  const dropGap = (() => {
+    if (!rows || !drag?.over) return null;
+    const at = rows.findIndex((m) => m.name === drag.over);
+    const from = rows.findIndex((m) => m.name === drag.name);
+    if (at < 0 || from < 0) return null;
+    const gap = at + (drag.side === "after" ? 1 : 0);
+    return gap === from || gap === from + 1 ? null : gap;
+  })();
   const sel = (rows || []).find((m) => m.name === selected?.machine) || (rows || [])[0] || null;
   const selName = sel ? sel.name : null;
   const selFeed = (selName && allFeeds[selName]) || [];
@@ -785,13 +796,13 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
             <div className={styles.panes}>
               <ul className={styles.machines}>
                 {rows.length === 0 && <li className={`muted ${styles.hint}`}>{t("machines.none")}</li>}
-                {rows.map((m) => (
+                {rows.map((m, i) => (
                   // The whole item, the machine and the runs under it, takes the machine dragged: before
                   // it in its upper half, after it in its lower one.
                   <li
                     key={m.name}
                     className={styles.machineItem}
-                    data-drop={drag && drag.over === m.name && drag.name !== m.name ? drag.side : undefined}
+                    data-drop={dropGap === i ? "before" : dropGap === rows.length && i === rows.length - 1 ? "after" : undefined}
                     onDragOver={(e) => {
                       if (!drag) return;
                       e.preventDefault();

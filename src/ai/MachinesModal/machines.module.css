@@ -576,12 +576,17 @@
 }
 
 /* A machine dragged by its row to another place in the list: faded while dragged, and a thin gray
-   line where it would go, above or under the item (the machine with its runs) it is over. */
+   line in the gap where it would go: the line between two items turns gray; above the first item and
+   under the last, where there is none, one is drawn. */
 .machine[data-dragged="true"] {
   opacity: 0.5;
 }
 
-.machineItem[data-drop="before"] {
+.machines > li + li[data-drop="before"] {
+  border-top-color: var(--muted);
+}
+
+.machines > li:first-child[data-drop="before"] {
   box-shadow: inset 0 var(--line) 0 var(--muted);
 }
 
