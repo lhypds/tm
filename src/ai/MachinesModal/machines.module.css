@@ -90,7 +90,9 @@
   cursor: pointer;
 }
 
-.machine:hover {
+/* The mouse lights the row it is over, until h j k l move the keys (data-keys on the body): then only
+   the keys' row is lit, till the mouse is moved again. */
+.body:not([data-keys]) .machine:hover {
   background: var(--bg-hover);
 }
 
@@ -123,7 +125,7 @@
   cursor: pointer;
 }
 
-.sub:hover,
+.body:not([data-keys]) .sub:hover,
 .sub[data-selected="true"] {
   background: var(--bg-hover);
 }
@@ -339,7 +341,7 @@
 }
 
 /* While the keys are on a row, the mouse over another row does not light it: only one row is lit. */
-.runList:not(:has(.runRow[data-cursor="true"])) .runRow:hover {
+.body:not([data-keys]) .runList:not(:has(.runRow[data-cursor="true"])) .runRow:hover {
   background: var(--bg-hover);
 }
 
@@ -603,7 +605,7 @@
   color: var(--muted);
 }
 
-.sub:hover .subRemove {
+.body:not([data-keys]) .sub:hover .subRemove {
   display: inline-flex;
 }
 

@@ -560,6 +560,7 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
   // Out of a text box: by esc the keys stay on it (grey again, enter goes back in), else (a click
   // elsewhere) nothing has them.
   const escaping = useRef(false);
+  const bodyRef = useRef(null); // the dialog's body: data-keys on it while h j k l moved last, not the mouse
   const leaveBox = (a) => {
     if (!escaping.current) setArea((old) => (old === a ? null : old));
     escaping.current = false;
@@ -626,6 +627,8 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
     // A checkbox or button clicked keeps the focus, and enter and space would then be its own, not
     // the area's the keys are moved to: it lets go of it.
     if (dir) document.activeElement?.blur?.();
+    // and the mouse, where it was left, lights no row until it is moved again (see the body)
+    if (dir && bodyRef.current) bodyRef.current.dataset.keys = "true";
     // The list of a machine on the right: j / k go from row to row as soon as the keys are on it, and
     // on past its first or last row to the area that way.
     if (area === "content" && listed.length && (dir === "j" || dir === "k")) {
@@ -720,6 +723,8 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
       <Modal isOpen={isOpen} onClose={onClose} title={t("machines.runTitle")} className={styles.modal} onEscape={escape}>
         <div
           className={styles.body}
+          ref={bodyRef}
+          onMouseMove={(e) => delete e.currentTarget.dataset.keys}
           onClick={(e) => {
             // a checkbox ticked with the mouse does not keep the focus: enter would be its own then,
             // and not go into the prompt (a click by the keyboard has no detail)
