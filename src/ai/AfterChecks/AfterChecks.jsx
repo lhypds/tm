@@ -21,9 +21,9 @@ export const withStep = (after, step, on) => {
 };
 
 const LABELS = { push: "ai.afterPush", branch: "ai.afterBranch", pr: "ai.afterPr" };
-export const SHOWN = ["push", "branch", "pr"]; // as they are laid out, left to right
+export const SHOWN = ["branch", "push", "pr"]; // as they are laid out, left to right
 
-// The three checkboxes under a prompt, "Commit & Push", "New branch" and "Create PR", each on its
+// The three checkboxes under a prompt, "New branch", "Commit & Push" and "Create PR", each on its
 // own: `after` is what they say (see above), onChange(after) gets it as one is ticked or unticked.
 // They come side by side, without a box of their own: the caller lays them out. `cursor` is the
 // index of the one the keys are on (see SHOWN), which has `cursorClassName` too.
