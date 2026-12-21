@@ -17,14 +17,24 @@ if [ ! -f data/users.json ]; then
   echo "Copied data/users.example.json to data/users.json"
 fi
 
-if ! command -v pnpm >/dev/null 2>&1; then
+# A pnpm shim can be on PATH without a working pnpm behind it (corepack/nvm after switching Node.js
+# versions), so check that it really runs instead of only looking for the command.
+pnpm_ok() { pnpm --version 2>/dev/null | grep -q '^[0-9]'; }
+
+if ! pnpm_ok; then
   echo "Installing pnpm..."
+  if ! command -v npm >/dev/null 2>&1; then
+    echo "Node.js/npm is required to install pnpm: https://nodejs.org/" >&2
+    exit 1
+  fi
+  export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
   if command -v corepack >/dev/null 2>&1; then
-    corepack enable pnpm || npm install -g pnpm
-  elif command -v npm >/dev/null 2>&1; then
-    npm install -g pnpm
-  else
-    echo "Node.js/npm is required to install pnpm." >&2
+    corepack enable pnpm 2>/dev/null || true
+    corepack prepare pnpm@stable --activate || true
+  fi
+  pnpm_ok || npm install -g pnpm || true
+  if ! pnpm_ok; then
+    echo "Could not install pnpm automatically. Install it manually: https://pnpm.io/installation" >&2
     exit 1
   fi
 fi

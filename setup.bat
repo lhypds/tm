@@ -19,10 +19,21 @@ if not exist data\users.json (
 
 where node >nul 2>&1 || (echo Node.js is required: https://nodejs.org/ 1>&2 & exit /b 1)
 
-where pnpm >nul 2>&1
+rem A pnpm shim can be on PATH without a working pnpm behind it (corepack/nvm after switching Node.js
+rem versions), so check that it really runs instead of only looking for the command.
+call :pnpm_ok
 if errorlevel 1 (
   echo Installing pnpm...
-  call npm install -g pnpm || exit /b 1
+  set COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+  call corepack enable pnpm >nul 2>&1
+  call corepack prepare pnpm@stable --activate
+  call :pnpm_ok
+  if errorlevel 1 call npm install -g pnpm
+  call :pnpm_ok
+  if errorlevel 1 (
+    echo Could not install pnpm automatically. Install it manually: https://pnpm.io/installation 1>&2
+    exit /b 1
+  )
 )
 
 echo Installing dependencies...
@@ -40,3 +51,8 @@ echo Building the web UI...
 call pnpm run build || exit /b 1
 
 echo Done. Edit taskmgr.json, data\users.json and .env, then run start.bat.
+exit /b 0
+
+:pnpm_ok
+pnpm --version 2>nul | findstr /r /c:"^[0-9]" >nul
+exit /b %errorlevel%
