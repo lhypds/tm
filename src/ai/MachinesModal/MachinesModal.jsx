@@ -405,6 +405,16 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
   // The head's rows, for the run shown: the folder it works in (else the machine's name), and, for a
   // machine that takes the / commands only, that it does.
   const shownCwd = (shown?.kind === "run" && shown.run.cwd) || "";
+  // Back from a run (or a command) shown to its machine's list, with the keys on the row it was: the
+  // machine's name before the head's path, or backspace.
+  const back = () => {
+    const i = selFeed.findIndex((x) => x.key === shown.key);
+    show(selName, null);
+    if (i >= 0) {
+      setCursor(i);
+      scrollToCursor(i);
+    }
+  };
   // The run the head's stop button stops.
   const selGoing = runsOf[selName] || [];
   const stoppable = shown ? (shown.kind === "run" && isGoing(shown.run) ? shown.run : null) : selGoing.length === 1 ? selGoing[0] : null;
@@ -580,6 +590,10 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
   };
   useShortcuts((name) => {
     if (!isOpen || paused || forgetting || removing) return false;
+    if (name === "backspace" && shown) {
+      back();
+      return true;
+    }
     const dir = DIRECTION[name];
     // The list of a machine on the right: j / k go from row to row as soon as the keys are on it, and
     // on past its first or last row to the area that way.
@@ -876,9 +890,35 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
                 {sel && (
                   <div className={styles.rightHead} data-on={on("right")} onWheel={(e) => scrollWith(outRef.current, e)}>
                     <div className={styles.rightText}>
-                      <span className={styles.rightName} title={shownCwd || sel.name}>
-                        {shownCwd || sel.name}
-                      </span>
+                      {shown ? (
+                        // a run or a command shown: its machine's name first, which goes back to its list
+                        <span className={styles.rightPath}>
+                          <button
+                            type="button"
+                            className={styles.rightBack}
+                            tabIndex={-1}
+                            title={withKey(t("machines.backToRuns", { name: sel.name }), "backspace")}
+                            onClick={(e) => {
+                              e.currentTarget.blur();
+                              back();
+                            }}
+                          >
+                            {sel.name}
+                          </button>
+                          {shownCwd && (
+                            <>
+                              <span className="muted">/</span>
+                              <span className={styles.rightName} title={shownCwd}>
+                                {shownCwd}
+                              </span>
+                            </>
+                          )}
+                        </span>
+                      ) : (
+                        <span className={styles.rightName} title={sel.name}>
+                          {sel.name}
+                        </span>
+                      )}
                       {headNote && (
                         <span className={`muted ${styles.rightStatus}`} title={headNote}>
                           {headNote}

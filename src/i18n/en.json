@@ -522,6 +522,7 @@
     "forgetConfirm": "Remove {{name}} from the machines? The folders it synced are kept, as this server's own. It is back at its next sync.",
     "all": "On all machines",
     "removeRun": "Remove {{name}}",
+    "backToRuns": "Back to {{name}}'s runs",
     "showRun": "Show this run",
     "removeRunTitle": "Remove from the list",
     "removeRunConfirm": "Remove {{name}} of {{when}} from the list? A run's record in its task folder stays.",
