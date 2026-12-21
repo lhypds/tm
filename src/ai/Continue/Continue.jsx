@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { TextArea } from "@ui";
 import { XIcon } from "@components/icons";
 import PromptTools from "../PromptTools";
@@ -8,8 +8,8 @@ import styles from "./continue.module.css";
 
 // Under a run's transcript, at the bottom of the run dialog and of the Machine runs dialog's right
 // side, there whether the run goes or is over: a box to go on with its conversation, as tall as the
-// Machine runs dialog's prompt. Enter sends what is typed
-// (⌘ / ctrl + enter, or shift + enter, makes a new line) as the run's next message (while the run
+// Machine runs dialog's prompt. Enter, or ⌘ / ctrl + enter, sends what is typed
+// (shift + enter makes a new line) as the run's next message (while the run
 // still goes, the message waits and is the next turn once this one is done), with the files
 // given with it: files and images dropped on the box, or pasted into it, are listed by name under the
 // box, each with a cross that takes it back. Under the box too, at the left of that list, three
@@ -33,7 +33,8 @@ import styles from "./continue.module.css";
 // For the keyboard of the dialog it is in: `checkAt` is the index of the checkbox the keys are on
 // (null: none), drawn with `checkClassName` too, and the ref's toggle(i) ticks or unticks one;
 // `fileAt` the file given the keys are on (drawn with `checkClassName` too), the ref's files() the
-// files given and removeFile(i) takes one back.
+// files given and removeFile(i) takes one back; send() sends what is typed (⌘ / ctrl + enter from
+// outside the text), and `checks` says whether the box has the checkboxes.
 export default forwardRef(function Continue({ after: given = null, withAfter = true, withFiles = true, placeholder, label, onSend, checkAt = null, fileAt = null, checkClassName }, ref) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
@@ -53,9 +54,12 @@ export default forwardRef(function Continue({ after: given = null, withAfter = t
       },
       files: () => files,
       removeFile: (i) => !busy && setFiles((old) => old.filter((_, k) => k !== i)),
+      send: () => sendRef.current(),
+      checks: withAfter,
     }),
-    [busy, files],
+    [busy, files, withAfter],
   );
+  const sendRef = useRef(null); // the latest send, for the ref
   const send = async () => {
     if (busy || (!text.trim() && !files.length)) return;
     setBusy(true);
@@ -68,6 +72,7 @@ export default forwardRef(function Continue({ after: given = null, withAfter = t
       setBusy(false);
     }
   };
+  sendRef.current = send;
   const add = (list) => {
     if (!withFiles) return false;
     const given = [...(list || [])];
@@ -108,10 +113,8 @@ export default forwardRef(function Continue({ after: given = null, withAfter = t
           if (add(e.clipboardData?.files)) e.preventDefault();
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            if (!document.execCommand("insertText", false, "\n")) e.currentTarget.setRangeText("\n", e.currentTarget.selectionStart, e.currentTarget.selectionEnd, "end");
-          } else if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
+          // enter sends, and so does ⌘ / ctrl + enter; shift + enter makes a new line
+          if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             send();
           }

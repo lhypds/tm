@@ -21,6 +21,8 @@ const REFRESH_MS = 5000; // how often the machines are asked for while the dialo
 // "/exec" takes a shell command after it, the one with an argument: `/exec "ls -la"`.
 const COMMANDS = ["restart", "start", "stop", "push", "pull", "status", "exec"];
 const WITH_ARG = ["exec"];
+// Whether a message typed to a run of Claude is one of those commands instead ("/restart", "/exec ls").
+const isTmCommand = (text) => COMMANDS.includes((/^\s*\/([a-z]+)(\s|$)/i.exec(text) || [])[1]?.toLowerCase());
 const PICKED_KEY = "machines.picked"; // the names of the machines ticked, kept for the next time
 const ORDER_KEY = "machines.order"; // the names of the machines in the order they were dragged into
 const SCROLL_STEP = 64; // what j / k scroll a transcript by, inside the right side
@@ -494,6 +496,7 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
   // whether it was taken (the box empties then).
   const runOnSel = async (text, files) => {
     if (!sel || !text.trim()) return false;
+    if (text.trimStart().startsWith("/")) return continueCommand(sel.name, text); // a /command, as in the prompt at the top (it takes no files)
     const keys = files.length ? await onUpload(files) : [];
     if (!keys) return false;
     const started = await onRun(sel.name, text, keys);
@@ -592,7 +595,7 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
     // a list of files given that has none is passed over
     if (next === "files" && !given.length) next = NEXT_AREA.files[dir];
     if (next === "footFiles" && !continueRef.current?.files().length) next = NEXT_AREA.footFiles[dir];
-    if (next === "checks" && !continueRef.current) next = null; // a box without checkboxes
+    if (next === "checks" && !continueRef.current?.checks) next = null; // a box without checkboxes
     if ((area === "files" || area === "footFiles") && (dir === "j" || dir === "k")) {
       const count = area === "files" ? given.length : continueRef.current?.files().length || 0;
       const i = Math.min(fileAt, count - 1) + (dir === "j" ? 1 : -1);
@@ -626,6 +629,11 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
     // ⌘ / ctrl + enter on the prompt, the files given with it or "On all machines" runs what is typed
     if (name === "cmd+enter" && (area === "prompt" || area === "files" || area === "all")) {
       run();
+      return true;
+    }
+    // and on the box at the bottom right, its files or its checkboxes, sends what is typed there
+    if (name === "cmd+enter" && (area === "foot" || area === "footFiles" || area === "checks")) {
+      continueRef.current?.send();
       return true;
     }
     const dir = DIRECTION[name];
@@ -1131,6 +1139,8 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
                       checkClassName={styles.checkOn}
                       after={shown.run.after || null}
                       onSend={(text, files, after) => {
+                        // a tm command ("/restart", `/exec ls`) is run on the run's machine, not said to Claude
+                        if (isTmCommand(text)) return continueCommand(shown.machine, text);
                         stick.current = true; // what comes of it is followed
                         return onContinue(shown.run, text, files, after);
                       }}
@@ -1152,6 +1162,7 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
                     }}
                   >
                     <Continue
+                      ref={continueRef}
                       key={shown.machine}
                       withAfter={false}
                       withFiles={false}
@@ -1175,7 +1186,7 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
                       if (!e.currentTarget.contains(e.relatedTarget)) leaveBox("foot");
                     }}
                   >
-                    <Continue key={sel.name} withAfter={false} placeholder={t("machines.machinePromptHint", { name: sel.name })} label={t("machines.machinePrompt", { name: sel.name })} onSend={runOnSel} />
+                    <Continue ref={continueRef} key={sel.name} withAfter={false} placeholder={t("machines.machinePromptHint", { name: sel.name })} label={t("machines.machinePrompt", { name: sel.name })} onSend={runOnSel} />
                   </div>
                 )}
               </div>
