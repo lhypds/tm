@@ -636,10 +636,14 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
       } else moveArea(dir);
       return true;
     }
-    if (mode === "inside" && (dir === "j" || dir === "k")) {
-      // k on the first row of the machines goes on up, to "On all machines"
+    // The machines, like that list: j / k go from row to row as soon as the keys are on them (come
+    // back to with h, say), and k on the first row goes on up, to "On all machines".
+    if ((mode === "inside" || area === "machines") && (dir === "j" || dir === "k")) {
       if (area === "machines" && dir === "k" && stepAt === 0) moveArea(dir);
-      else moveRow(dir);
+      else {
+        setMode("inside");
+        moveRow(dir);
+      }
       return true;
     }
     // space on "On all machines" ticks them all (or unticks them); anywhere else but in a text box it
