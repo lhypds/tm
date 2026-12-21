@@ -155,7 +155,7 @@ function readPicked() {
 // way): in the machines j / k move from row to row (a machine and its sub items, each shown on the
 // right as a click would) and enter goes into the right side; space, anywhere but in a text box, ticks
 // the machine picked (or unticks it); in the right
-// side j / k move from row to row of the machine's list (enter unfolds one) or scroll the
+// side j / k move from row to row of the machine's list (enter shows one, space unfolds it in place) or scroll the
 // transcript. esc comes out again: of a text box, then of the list, then closes the dialog. h / l
 // from inside a list go on to the area beside it.
 //
@@ -674,6 +674,10 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
       if (ready.length) keepPicked(allPicked ? [] : ready.map((m) => m.name));
       return true;
     }
+    if (name === "space" && area === "content" && listed[cursorAt]) {
+      unfold(listed[cursorAt].key); // a row of the list on the right: its answer unfolded, or folded again
+      return true;
+    }
     if (name === "space") {
       if (sel?.linked) toggle(sel, !isPicked(sel));
       return true;
@@ -691,7 +695,8 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
     }
     if (area === "content" && (mode === "inside" || listed.length || name === "d")) {
       if (name === "enter" && listed[cursorAt]) {
-        unfold(listed[cursorAt].key);
+        show(selName, listed[cursorAt].key); // into the one the keys are on, as a click on its sub item
+        setMode("inside");
         return true;
       }
       if (name === "d") {
