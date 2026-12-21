@@ -786,30 +786,38 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
               <ul className={styles.machines}>
                 {rows.length === 0 && <li className={`muted ${styles.hint}`}>{t("machines.none")}</li>}
                 {rows.map((m) => (
-                  <li key={m.name}>
+                  // The whole item, the machine and the runs under it, takes the machine dragged: before
+                  // it in its upper half, after it in its lower one.
+                  <li
+                    key={m.name}
+                    className={styles.machineItem}
+                    data-drop={drag && drag.over === m.name && drag.name !== m.name ? drag.side : undefined}
+                    onDragOver={(e) => {
+                      if (!drag) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      const box = e.currentTarget.getBoundingClientRect();
+                      const side = e.clientY < box.top + box.height / 2 ? "before" : "after";
+                      if (drag.over !== m.name || drag.side !== side) setDrag({ ...drag, over: m.name, side });
+                    }}
+                    onDrop={(e) => {
+                      if (!drag) return;
+                      e.preventDefault();
+                      drop();
+                    }}
+                  >
                     <div
                       className={styles.machine}
                       data-ready={!!m.linked}
                       data-selected={!!selected && m.name === selName}
                       data-cursor={on("machines") && m.name === selName && !shown}
-                      data-drop={drag && drag.over === m.name && drag.name !== m.name ? drag.side : undefined}
                       data-dragged={drag?.name === m.name}
                       draggable
                       onDragStart={(e) => {
                         e.dataTransfer.effectAllowed = "move";
                         e.dataTransfer.setData("text/plain", m.name);
-                        setDrag({ name: m.name, over: null, side: null });
-                      }}
-                      onDragOver={(e) => {
-                        if (!drag) return;
-                        e.preventDefault();
-                        const box = e.currentTarget.getBoundingClientRect();
-                        const side = e.clientY < box.top + box.height / 2 ? "before" : "after";
-                        if (drag.over !== m.name || drag.side !== side) setDrag({ ...drag, over: m.name, side });
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        drop();
+                        // After the drag has started: changing the row as it starts can end it at once.
+                        setTimeout(() => setDrag({ name: m.name, over: null, side: null }));
                       }}
                       onDragEnd={() => setDrag(null)}
                       onClick={() => {

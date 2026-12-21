@@ -575,18 +575,18 @@
   background: var(--bg-hover);
 }
 
-/* A machine dragged by its row to another place in the list: faded while dragged, and a line on the
-   row it would go before or after. */
+/* A machine dragged by its row to another place in the list: faded while dragged, and a thin gray
+   line where it would go, above or under the item (the machine with its runs) it is over. */
 .machine[data-dragged="true"] {
   opacity: 0.5;
 }
 
-.machine[data-drop="before"] {
-  box-shadow: inset 0 2px 0 var(--fg);
+.machineItem[data-drop="before"] {
+  box-shadow: inset 0 var(--line) 0 var(--muted);
 }
 
-.machine[data-drop="after"] {
-  box-shadow: inset 0 -2px 0 var(--fg);
+.machineItem[data-drop="after"] {
+  box-shadow: inset 0 calc(-1 * var(--line)) 0 var(--muted);
 }
 
 /* Remove a thing run that is over: a small cross at the right end of its sub item, under the pointer
