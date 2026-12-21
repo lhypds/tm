@@ -35,6 +35,11 @@
   color: var(--fg);
 }
 
+/* The checkbox the keyboard is on (j / k from the prompt). */
+.afterCheckOn {
+  background: var(--bg-hover);
+}
+
 /* The files under the text (their "Files" head close under the line), and the frame while files
    are dragged over a part of the panel (the task's or the prompt's): a dashed grey line around that
    part, nothing more. */

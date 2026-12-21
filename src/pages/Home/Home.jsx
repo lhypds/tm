@@ -46,7 +46,7 @@ import { groupWorksByOrigin, runName, runId, ambiguousRunNames } from "@utils/wo
 import { copyText } from "@utils/clipboard";
 import { findUrls } from "@utils/links";
 import { useTaskFiles, lastPromptOf } from "@components/Attachments";
-import { RunModal, MachinesModal, RunOnModal, useRuns, afterSteps } from "@ai";
+import { RunModal, MachinesModal, RunOnModal, useRuns, afterSteps, withStep, AFTER_SHOWN } from "@ai";
 import { getMachines, analyzeLink, analyzeFile } from "@ai/api";
 import { findHere, getHere, getHereUrl, useHere, isLocalPage } from "@utils/here";
 import { useShortcuts, useWheelSteps, moveIndex, isTyping, modKey, withKey } from "@utils/keys";
@@ -962,13 +962,24 @@ export default function Home({ all = false }) {
   // file, a record, or a text (see selectSection).
   const [pickedRun, setPickedRun] = useState(null);
   const pickedRecord = attachments.runs.find((r) => r.folder === pickedRun) || null;
+  // The checkbox under the prompt the keyboard is on (its index in AFTER_SHOWN), j / k walk them
+  // between the prompt and its runs; space / enter tick it or untick it.
+  const [pickedCheck, setPickedCheck] = useState(null);
+  const checkAt = promptOpen ? pickedCheck : null;
   const selectFile = (rel) => {
     setFileRel(rel);
     setPickedRun(null);
+    setPickedCheck(null);
   };
   const selectRun = (folder) => {
     setPickedRun(folder);
     setFileRel(null);
+    setPickedCheck(null);
+  };
+  const selectCheck = (i) => {
+    setPickedCheck(i);
+    setFileRel(null);
+    setPickedRun(null);
   };
   // Remove a run's record (d on it, or its ×): the delete popup asks first, as for a file (d again
   // confirms; see confirmDeleteFile), then the highlight moves to the next record, else the previous,
@@ -1081,7 +1092,8 @@ export default function Home({ all = false }) {
     if (open) makePrompt(attachments);
     else {
       setSection("task");
-      setPickedRun(null); // the runs under the prompt go with it
+      setPickedRun(null); // the runs under the prompt go with it, and its checkboxes
+      setPickedCheck(null);
     }
   }
   // A blank prompt.txt for the task of `hook` (a useTaskFiles) when it has none (null: read, and no
@@ -1098,8 +1110,9 @@ export default function Home({ all = false }) {
     setSection(area);
     setFileRel(null);
     setPickedRun(null);
+    setPickedCheck(null);
   };
-  const detailSection = selectedFile || pickedRecord ? null : promptOpen ? section : "task";
+  const detailSection = selectedFile || pickedRecord || checkAt !== null ? null : promptOpen ? section : "task";
 
   // The prompt edited under the task's text, in the panel or the preview, its prompt.txt: typing
   // overwrites the file, and a text emptied (blank) deletes it (see useTaskFiles.savePrompt). `hook` is the
@@ -1966,14 +1979,24 @@ export default function Home({ all = false }) {
       // from the text (where enter, e and i put the caret) down through the attachments to the
       // prompt and its runs. The highlight starts on the task's text then, else on nothing.
       const runRows = promptOpen && selected ? attachments.runs.map((r) => `run:${r.folder}`) : [];
-      const rows = promptOpen && selected ? ["task", ...fileList.map((f) => f.rel), "prompt", ...runRows] : fileList.map((f) => f.rel);
-      const at = selectedFile ? rows.indexOf(selectedFile.rel) : pickedRecord ? rows.indexOf(`run:${pickedRecord.folder}`) : promptOpen && selected ? rows.indexOf(section) : -1;
+      const checkRows = promptOpen && selected ? AFTER_SHOWN.map((_, i) => `check:${i}`) : [];
+      const rows = promptOpen && selected ? ["task", ...fileList.map((f) => f.rel), "prompt", ...checkRows, ...runRows] : fileList.map((f) => f.rel);
+      const at = selectedFile
+        ? rows.indexOf(selectedFile.rel)
+        : pickedRecord
+          ? rows.indexOf(`run:${pickedRecord.folder}`)
+          : checkAt !== null
+            ? rows.indexOf(`check:${checkAt}`)
+            : promptOpen && selected
+              ? rows.indexOf(section)
+              : -1;
       const move = moveIndex(name, at, rows.length);
       if (move !== null) {
         if (move >= 0) {
           const row = rows[move];
           if (row === "task" || row === "prompt") selectSection(row);
           else if (row.startsWith("run:")) selectRun(row.slice(4));
+          else if (row.startsWith("check:")) selectCheck(Number(row.slice(6)));
           else selectFile(row);
         }
         return true;
@@ -1992,6 +2015,18 @@ export default function Home({ all = false }) {
         }
         if (name === "escape") {
           setFileRel(null);
+          return true;
+        }
+      } else if (checkAt !== null) {
+        // a checkbox under the prompt: space / enter tick it or untick it
+        if (["space", "enter"].includes(name)) {
+          const step = AFTER_SHOWN[checkAt];
+          setRunAfter((old) => withStep(old, step, !afterSteps(old).includes(step)));
+          return true;
+        }
+        if (name === "d") return true;
+        if (name === "escape") {
+          setPickedCheck(null);
           return true;
         }
       } else if (pickedRecord) {
@@ -2592,6 +2627,7 @@ export default function Home({ all = false }) {
               after={runAfter}
               onAfter={setRunAfter}
               selectedRun={pickedRun}
+              afterCursor={checkAt}
               onForgetRun={forgetRecord}
             />
           )}

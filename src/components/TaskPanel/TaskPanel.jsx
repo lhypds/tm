@@ -31,7 +31,8 @@ const NO_FILES = [];
 // each ticked on its own. Then the task's past runs (`attachments.runs`, the records kept in its
 // folder) are listed as the files are (RunList): a click on one opens it in the dialog (onRun(task, folder)),
 // its × removes it (onForgetRun(record), which asks first), and `selectedRun` is the folder of the one
-// the keyboard is on (j / k walk them after the prompt), highlighted as a chosen file is.
+// the keyboard is on (j / k walk them after the prompt and its checkboxes, `afterCursor` the one of
+// those it is on), highlighted as a chosen file is.
 // `section` is the text the keyboard is on, "task" or "prompt" (null while an attachment is), shown
 // by which head is highlighted; onSection(area) is called when a text is clicked into.
 // Under the task's text, its attachments, listed while it has any (no drop zone is drawn). The panel
@@ -70,6 +71,7 @@ export default function TaskPanel({
   after,
   onAfter,
   selectedRun,
+  afterCursor = null, // the index of the checkbox the keyboard is on (see AfterChecks), or null
   onForgetRun,
 }) {
   const { t } = useTranslation();
@@ -248,7 +250,7 @@ export default function TaskPanel({
                 {/* what to do with the changes after the work: any of the three, or none; at the
                     right end the model and enter, which runs the prompt as cmd/ctrl+enter does */}
                 <div className={styles.after}>
-                  <AfterChecks className={styles.afterCheck} after={after} onChange={onAfter} />
+                  <AfterChecks className={styles.afterCheck} after={after} onChange={onAfter} cursor={afterCursor} cursorClassName={styles.afterCheckOn} />
                   <PromptTools disabled={!!noRunner && !(run && (run.status === "running" || run.status === "queued"))} onSubmit={() => promptSubmit.current?.()} />
                 </div>
                 {over === "prompt" && <div className={styles.dropOverlay} />}
