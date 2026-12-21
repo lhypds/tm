@@ -610,16 +610,18 @@ export default function Home({ all = false }) {
     const keep = (t) =>
       inPeriod(t, monthKey) &&
       (!q || t.title.toLowerCase().includes(q) || t.id.includes(q) || t.from.toLowerCase().includes(q) || t.fromPath.includes(q));
-    const drop = (t) =>
-      (!showAbort && t.status === "aborted") ||
-      (view !== "board" && ((!showDone && t.status === "done") || (!showPending && t.status === "pending")));
+    const drop = (t) => (!showAbort && t.status === "aborted") || (view !== "board" && !showPending && t.status === "pending");
+    // a done task hidden stays while a subtask under it is still shown (one not done): it is not
+    // over yet, and the subtask needs it above
+    const dropAlone = (t) => view !== "board" && !showDone && t.status === "done";
     // A task stays when a subtask of it is kept, so the search and the time never hide a task that
-    // matches them. The list shows every task under its parent, and leaves the done, the pending and
-    // the aborted tasks out, their subtasks with them, unless they are shown. The board always has its todo / done / pending columns, and
+    // matches them. The list shows every task under its parent, and leaves the pending and the
+    // aborted tasks out, their subtasks with them, unless they are shown; a done task is left out
+    // only when no subtask of it is shown. The board always has its todo / done / pending columns, and
     // its aborted column while aborted tasks are shown; only the tasks at the top are its cards,
     // each in the column of its status (its subtasks are a board of their own, see enterTask), and
     // on it j / k go down a column and on into the next one.
-    const kept = filterTasks(tree, keep, drop);
+    const kept = filterTasks(tree, keep, drop, dropAlone);
     if (view !== "board") return flattenTasks(kept);
     return boardStatuses.flatMap((s) => kept.filter((t) => boardStatus(t) === s));
   }, [tree, searchQuery, view, showDone, showPending, showAbort, boardStatuses, monthKey]);

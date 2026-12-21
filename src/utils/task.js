@@ -36,10 +36,13 @@ export function flattenTasks(tasks, depth = 0, through = []) {
 // The tasks that pass `keep`, each with its subtasks that do. A task that does not pass stays
 // when a subtask under it does, so a filter never hides a task that matches it.
 // `drop(t)`, when given, takes the task out with all its subtasks, whatever they are.
-export function filterTasks(tasks, keep, drop) {
+// `dropAlone(t)`, when given, takes the task out too, but only when none of its subtasks stays: a
+// task left in for its subtasks is shown as it is (a done one faded).
+export function filterTasks(tasks, keep, drop, dropAlone) {
   return tasks.flatMap((t) => {
     if (drop?.(t)) return [];
-    const subtasks = filterTasks(t.subtasks || [], keep, drop);
+    const subtasks = filterTasks(t.subtasks || [], keep, drop, dropAlone);
+    if (dropAlone?.(t)) return subtasks.length ? [{ ...t, subtasks }] : [];
     return keep(t) || subtasks.length ? [{ ...t, subtasks }] : [];
   });
 }
