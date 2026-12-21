@@ -855,7 +855,7 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
                     <div
                       className={styles.machine}
                       data-ready={!!m.linked}
-                      data-selected={!!selected && m.name === selName}
+                      data-selected={!!selected && m.name === selName && !shown}
                       data-cursor={on("machines") && m.name === selName && !shown}
                       data-dragged={drag?.name === m.name}
                       draggable
@@ -961,7 +961,7 @@ export default function MachinesModal({ isOpen, paused = false, runs, commands, 
                           </button>
                           {shownCwd && (
                             <>
-                              <span className="muted">/</span>
+                              <span className="muted">&gt;</span>
                               <span className={styles.rightName} title={shownCwd}>
                                 {shownCwd}
                               </span>

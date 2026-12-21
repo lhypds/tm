@@ -101,10 +101,6 @@
   margin-right: 4px;
 }
 
-.machine[data-selected="true"] .name {
-  font-weight: 600;
-}
-
 .name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -569,7 +565,9 @@
   background: var(--bg-hover);
 }
 
-/* The row the keys are on, inside the machines or the right side's list. */
+/* The row the keys are on, inside the machines or the right side's list; and the machine whose
+   list the right side shows, lit as one of its sub items shown is. */
+.machine[data-selected="true"],
 .machine[data-cursor="true"],
 .runRow[data-cursor="true"] {
   background: var(--bg-hover);
