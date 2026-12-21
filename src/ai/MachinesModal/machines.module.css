@@ -319,7 +319,8 @@
   word-break: break-word;
 }
 
-.runRow:hover {
+/* While the keys are on a row, the mouse over another row does not light it: only one row is lit. */
+.runList:not(:has(.runRow[data-cursor="true"])) .runRow:hover {
   background: var(--bg-hover);
 }
 
