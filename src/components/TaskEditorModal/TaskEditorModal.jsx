@@ -137,13 +137,14 @@ function HeaderButton({ label, keys, dot, pressed, disabled, onClick, children }
 // what was typed is dropped), and the page's keys then work, handed over by Home through `keysRef`
 // (keysRef.current(name) says whether it used the key): j / k walk the task's text, the prompt
 // (when shown) and the attachments (onSelectRel(rel)), the one chosen shaded; i puts the caret
-// in the text chosen (e too in a new task; on an existing one e is programming, as the button); g shows the prompt and chooses it, and hides it again; r (and cmd/ctrl+enter
+// in the text chosen (e too in a new task; on an existing one e is programming, as the button),
+// and so does enter with a text chosen; g shows the prompt and chooses it, and hides it again; r (and cmd/ctrl+enter
 // with the caret in the prompt) saves and executes, as the
 // button does (or shows the task's run, `run`, through onRun(task) while one is going; not while
 // `noRunner` says the task cannot run). On
 // an existing task also: enter / space open the attachment chosen, d deletes it (onDeleteFile), or
-// the task with none chosen, o opens the folder, and q, space or enter close the dialog while
-// nothing was typed. A new task opens with the caret in its prompt (in its text when it comes with
+// the task with none chosen, o opens the folder, and q, space or enter (with no text chosen) close
+// the dialog while nothing was typed. A new task opens with the caret in its prompt (in its text when it comes with
 // text, a pasted link's), an existing one with nothing chosen.
 export default function TaskEditorModal({
   isOpen,
@@ -450,6 +451,11 @@ export default function TaskEditorModal({
     }
     if (name === "e" || name === "i") {
       focusText(chosen || "task");
+      return true;
+    }
+    // enter opens what is chosen: a text (the task's or the prompt) takes the caret
+    if (name === "enter" && chosen) {
+      focusText(chosen);
       return true;
     }
     if (name === "g") {

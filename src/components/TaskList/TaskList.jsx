@@ -75,20 +75,22 @@ export const keepFocus = (e) => {
 export default function TaskList({ tasks, selectedKey, hoveredKey, markedKey, chosenKeys, focused, onSelect, onPreview, onToggleDone, onMove, onDropFiles, dropToTop, empty }) {
   const { t: tr } = useTranslation();
   const selectedRef = useRef(null);
-  useEffect(() => {
-    selectedRef.current?.scrollIntoView({ block: "nearest" });
-  }, [selectedKey]);
 
-  // The wheel moves the selection (see Home): the row under the still mouse is not shown hovered
-  // then, or two rows would be grey. Hover is back once the mouse really moves (a scroll alone
-  // does not change its position).
-  const [wheeled, setWheeled] = useState(false);
+  // The keys (j / k, see Home) and the wheel move the selection: the row under the still mouse is
+  // not shown hovered then, or two rows would be grey; only the selected one is. Hover is back once
+  // the mouse really moves (a scroll alone does not change its position). A click selects the row
+  // the mouse is on, so taking its hover changes nothing.
+  const [still, setStill] = useState(false);
   const mouseAt = useRef(null);
   const mouseMove = (e) => {
     const at = `${e.clientX},${e.clientY}`;
-    if (mouseAt.current !== at) setWheeled(false);
+    if (mouseAt.current !== at) setStill(false);
     mouseAt.current = at;
   };
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView({ block: "nearest" });
+    if (selectedKey) setStill(true);
+  }, [selectedKey]);
 
   const [dragKeys, setDragKeys] = useState([]);
   const [over, setOver] = useState(null); // the row the drag would drop into, "" the top of the list
@@ -139,8 +141,8 @@ export default function TaskList({ tasks, selectedKey, hoveredKey, markedKey, ch
       role="table"
       data-empty={tasks.length === 0}
       data-drop={over === ""}
-      data-wheeled={wheeled}
-      onWheel={(e) => !e.ctrlKey && e.deltaY !== 0 && setWheeled(true)}
+      data-still={still}
+      onWheel={(e) => !e.ctrlKey && e.deltaY !== 0 && setStill(true)}
       onMouseMove={mouseMove}
       onDragOver={(e) => dragOver(e, null)}
       onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setOver(null)}
