@@ -258,6 +258,14 @@
   color: var(--fg);
 }
 
+/* The scrollbar's top edge is ink, as its other sides: it is drawn over the head's grey line, which
+   it would otherwise meet. */
+.output > :last-child {
+  position: relative;
+  margin-top: calc(-1 * var(--line));
+  border-top: var(--line) solid var(--border);
+}
+
 .outputBody {
   padding: 10px 12px;
   display: flex;
