@@ -79,6 +79,17 @@ export default function TaskList({ tasks, selectedKey, hoveredKey, markedKey, ch
     selectedRef.current?.scrollIntoView({ block: "nearest" });
   }, [selectedKey]);
 
+  // The wheel moves the selection (see Home): the row under the still mouse is not shown hovered
+  // then, or two rows would be grey. Hover is back once the mouse really moves (a scroll alone
+  // does not change its position).
+  const [wheeled, setWheeled] = useState(false);
+  const mouseAt = useRef(null);
+  const mouseMove = (e) => {
+    const at = `${e.clientX},${e.clientY}`;
+    if (mouseAt.current !== at) setWheeled(false);
+    mouseAt.current = at;
+  };
+
   const [dragKeys, setDragKeys] = useState([]);
   const [over, setOver] = useState(null); // the row the drag would drop into, "" the top of the list
   const dragged = tasks.filter((t) => dragKeys.includes(t.key));
@@ -128,6 +139,9 @@ export default function TaskList({ tasks, selectedKey, hoveredKey, markedKey, ch
       role="table"
       data-empty={tasks.length === 0}
       data-drop={over === ""}
+      data-wheeled={wheeled}
+      onWheel={(e) => !e.ctrlKey && e.deltaY !== 0 && setWheeled(true)}
+      onMouseMove={mouseMove}
       onDragOver={(e) => dragOver(e, null)}
       onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setOver(null)}
       onDrop={(e) => drop(e, null)}
