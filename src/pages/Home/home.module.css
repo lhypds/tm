@@ -385,6 +385,17 @@
   text-decoration: underline;
 }
 
+/* The dot after the host is a button (it opens the sync dialog): no look of its own, and room
+   around the dot so that it can be hit. */
+.syncDot {
+  background: none;
+  border: 0;
+  padding: 4px 6px 4px 0;
+  margin: -4px -6px -4px 0;
+  cursor: pointer;
+  line-height: inherit;
+}
+
 @media (max-width: 860px) {
   .header {
     grid-template-columns: 1fr auto;

@@ -9,6 +9,7 @@ import {
   TaskPanel,
   TaskEditorModal,
   ConfirmModal,
+  SyncModal,
   HelpModal,
   FilePreviewModal,
   ConfigEditorModal,
@@ -153,8 +154,29 @@ const keyOf = (space, rel) => `${space.work}/${space.repository || ""}/${rel}`;
 // the work's own tasks.
 // The tooltip of the dot after the sync server in the status bar: how taskmgrd's last pull went
 // (see api.getPolling); "" when the daemon does not poll, or nothing is known yet.
+// The dot itself: amber while pushing or polling is stopped from its dialog, else how the last pull
+// went when the daemon polls, and green when it only pushes.
+function syncState(polling) {
+  const paused = polling.paused || {};
+  if ((polling.pushing && paused.pushing) || (polling.on && paused.polling)) return "paused";
+  if (!polling.on) return "ok";
+  return polling.ok && polling.fresh ? "ok" : "failed";
+}
+
+// Its tooltip: what is stopped, or else how the last pull went.
+function syncTitle(polling, t) {
+  if (!polling) return "";
+  const paused = polling.paused || {};
+  const pushing = polling.pushing && paused.pushing;
+  const pull = polling.on && paused.polling;
+  if (pushing && pull) return t("sync.bothPaused");
+  if (pushing) return t("sync.pushingPaused");
+  return pollingTitle(polling, t);
+}
+
 function pollingTitle(polling, t) {
   if (!polling?.on) return "";
+  if (polling.paused?.polling) return t("sync.pollingPaused");
   if (!polling.at) return t("status.pollingNone");
   const when = formatDateTime(polling.at);
   if (!polling.ok) return t("status.pollingFailed", { when, error: polling.error || "" });
@@ -434,6 +456,7 @@ export default function Home({ all = false }) {
   // dot after the server's host in the status bar; null until the first answer. A failed read keeps
   // what is shown.
   const [polling, setPolling] = useState(null);
+  const [syncOpen, setSyncOpen] = useState(false); // the dialog of that dot (see SyncModal)
   const loadPolling = useCallback(async () => {
     try {
       setPolling(await api.getPolling());
@@ -2676,15 +2699,14 @@ export default function Home({ all = false }) {
               {data.shownDir || data.absDir}
             </span>
             {syncServer && (
-              <span className={`mono ${styles.server}`} title={pollingTitle(polling, t) || syncServer}>
+              <span className={`mono ${styles.server}`} title={syncTitle(polling, t) || syncServer}>
                 {/* a click opens the server's web UI, in this tab */}
                 {syncServerUrl ? <a href={syncServerUrl} data-url>{syncServer}</a> : syncServer}
-                {polling?.on && (
-                  <span
-                    className="machine-dot"
-                    data-state={polling.ok && polling.fresh ? "ok" : "failed"}
-                    aria-label={pollingTitle(polling, t)}
-                  />
+                {/* the dot: a click opens the dialog that stops and starts pushing and polling */}
+                {(polling?.on || polling?.pushing) && (
+                  <button type="button" className={styles.syncDot} aria-label={syncTitle(polling, t)} onClick={() => setSyncOpen(true)}>
+                    <span className="machine-dot" data-state={syncState(polling)} />
+                  </button>
                 )}
               </span>
             )}
@@ -2890,6 +2912,14 @@ export default function Home({ all = false }) {
         onClose={closePreview}
       />
 
+      <SyncModal
+        isOpen={syncOpen}
+        onClose={() => setSyncOpen(false)}
+        server={syncServer}
+        polling={polling}
+        lastPull={pollingTitle(polling, t)}
+        onChange={setPolling}
+      />
       <ConfirmModal
         isOpen={!!removingFile}
         title={t(removingFile?.record ? "ai.forgetTitle" : removingFile?.file.isDir ? "attach.deleteFolderTitle" : "attach.deleteTitle")}

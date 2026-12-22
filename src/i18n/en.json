@@ -22,6 +22,19 @@
     "pollingStale": "Polling: no pull since {{when}}; is taskmgrd running?",
     "pollingNone": "Polling: no pull yet"
   },
+  "sync": {
+    "title": "Sync",
+    "pushing": "Pushing",
+    "polling": "Polling",
+    "running": "On",
+    "stopped": "Stopped",
+    "stop": "Stop",
+    "start": "Start",
+    "note": "Stopped, taskmgrd on this machine neither pushes to the server nor pulls from it until started again here, also after a restart. A push or pull already under way still finishes. tm push and tm pull by hand still work.",
+    "pushingPaused": "Pushing is stopped: click the dot to start it again",
+    "pollingPaused": "Polling is stopped: click the dot to start it again",
+    "bothPaused": "Pushing and polling are stopped: click the dot to start them again"
+  },
   "field": {
     "created": "created",
     "task": "task"

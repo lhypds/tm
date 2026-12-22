@@ -71,7 +71,13 @@ route is not there without a `SYNC_SERVER`.
 its last pull went, from `.tm-poll-state.json` next to `taskmgr.json`, which the daemon writes after each pull: when (ms) it  
 ended (`null` when there has been none), whether it went through, why not, and whether it is recent enough for the daemon  
 to be taken as running (within twice the polling interval, three minutes at least). The web UI shows it as a dot after the  
-server's host in the status bar.  
+server's host in the status bar. Also `pushing`, whether the daemon pushes (`PUSHING` not 0, with a `SYNC_SERVER`), and  
+`paused`, what is stopped for now from the dialog of that dot: `{ pushing, polling }`.  
+
+`PUT /api/polling` `{ paused: { pushing, polling } }`  
+Stop (`true`) or start again (`false`) the daemon's pushing and polling, either left out to stay as it is: written to  
+`.tm-sync-pause.json` next to `taskmgr.json`, which the daemon reads when it starts and takes up within a second or so  
+when it changes (see [taskmgrd.md](taskmgrd.md)). Answers as `GET /api/polling`.  
 
 `GET /api/config`  
 The raw `taskmgr.json`: `{ configPath, text }`.  

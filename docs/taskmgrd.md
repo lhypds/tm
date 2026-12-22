@@ -74,6 +74,16 @@ after the server's host at the right end of its status bar: green while the last
 `POLLING_INTERVAL` (three minutes at least), red when it failed or when none came in time, which means the daemon is  
 not running. The tooltip says which, with the time and the error (see `GET /api/polling` in [Server.md](Server.md)).  
 
+Stopping it for a while: a click on that dot (it is there whenever the daemon pushes or polls) opens a dialog with a  
+Stop / Start button for pushing and, with `POLLING=1`, one for polling, to change something here (a work's path in  
+`taskmgr.json`, say) without it going to the server or the server's copy coming back meanwhile. What is stopped is kept in  
+`.tm-sync-pause.json` next to `taskmgr.json`, so it stays stopped over a restart, until started again in the dialog; the  
+dot is amber meanwhile. The daemon takes it up within a second or so: with pushing stopped nothing is scanned or pushed  
+and the server is not asked what it has (what was queued is dropped), with polling stopped no pull runs; a push or pull  
+already under way ends first. Started again, pushing asks the server what it has and pushes all that differs,  
+`taskmgr.json` included, and polling pulls at once. The connection for the server's commands and runs stays as it is,  
+and `tm push` / `tm pull` by hand are not held back.  
+
 The server's commands: the daemon keeps one connection open to the server (`GET /api/sync/ai/commands`, see  
 [Server.md](Server.md)), whatever else it does, and carries out here what the server's web UI asks over it. A tm  
 command typed in its Machines dialog (`/restart`, below). And, when the server's web UI is open in a browser on this  

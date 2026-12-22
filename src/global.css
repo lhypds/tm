@@ -302,6 +302,11 @@ p {
   background: #e57373;
 }
 
+/* Stopped from its dialog (see components/SyncModal): an amber, neither well nor failed. */
+.machine-dot[data-state="paused"] {
+  background: #e0b354;
+}
+
 /* The underline of the url under the pointer in a text that is not being edited (see
    @utils/links): a piece a line, laid over the text, in the text's color. */
 .link-underline {

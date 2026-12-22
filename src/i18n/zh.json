@@ -22,6 +22,19 @@
     "pollingStale": "polling：自 {{when}} 起没有 pull，taskmgrd 在运行吗？",
     "pollingNone": "polling：还没有 pull"
   },
+  "sync": {
+    "title": "同步",
+    "pushing": "上传",
+    "polling": "Polling",
+    "running": "运行中",
+    "stopped": "已停止",
+    "stop": "停止",
+    "start": "开始",
+    "note": "停止后，本机的 taskmgrd 不再向服务器 push，也不再从服务器 pull，直到在这里重新开始；重启后仍然保持停止。正在进行的 push 或 pull 会先完成。手动的 tm push 和 tm pull 不受影响。",
+    "pushingPaused": "上传已停止：点击圆点重新开始",
+    "pollingPaused": "polling 已停止：点击圆点重新开始",
+    "bothPaused": "上传和 polling 已停止：点击圆点重新开始"
+  },
   "field": {
     "created": "创建于",
     "task": "任务"

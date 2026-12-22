@@ -22,6 +22,19 @@
     "pollingStale": "polling：{{when}} 以降 pull なし。taskmgrd は動いていますか？",
     "pollingNone": "polling：まだ pull なし"
   },
+  "sync": {
+    "title": "同期",
+    "pushing": "アップロード",
+    "polling": "Polling",
+    "running": "動作中",
+    "stopped": "停止中",
+    "stop": "停止",
+    "start": "開始",
+    "note": "停止中、このマシンの taskmgrd はサーバーへ push せず、サーバーから pull もしません（再起動後も、ここで再開するまで）。実行中の push / pull は最後まで行われます。手動の tm push と tm pull は使えます。",
+    "pushingPaused": "アップロード停止中：点をクリックして再開",
+    "pollingPaused": "polling 停止中：点をクリックして再開",
+    "bothPaused": "アップロードと polling 停止中：点をクリックして再開"
+  },
   "field": {
     "created": "作成日時",
     "task": "タスク"

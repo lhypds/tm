@@ -49,7 +49,12 @@ export const getSettings = () => request("/api/settings");
 // Whether taskmgrd polls the sync server and how its last pull went: { on, at, ok, error, fresh },
 // `at` (ms) null when there has been none, `fresh` whether it is recent enough for the daemon to be
 // taken as running.
+// `pushing` whether the daemon pushes, and `paused` what is stopped for now: { pushing, polling }.
 export const getPolling = () => request("/api/polling");
+
+// Stop (true) or start again (false) the daemon's pushing and polling: { pushing, polling }, either
+// left out to stay as it is. Answers as getPolling.
+export const setSyncPaused = (paused) => request("/api/polling", json("PUT", { paused }));
 
 export const listSpaces = () => request("/api/spaces");
 

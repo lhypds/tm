@@ -60,6 +60,29 @@ const DEFAULT_USERS_PATH = path.join(DEFAULT_DATA_DIR, 'users.json');
 // How taskmgrd's last pull went, written by the daemon after each one (see its poll) and read by
 // the web UI server for the status bar (GET /api/polling): { at, ok, error, interval }.
 const POLL_STATE_PATH = path.join(PROJECT_ROOT, '.tm-poll-state.json');
+// What of taskmgrd is paused from the web UI (the dialog of the dot in its status bar, PUT
+// /api/polling): { pushing, polling }, true for what is stopped. The web UI server writes it and the
+// daemon reads it, when it starts and whenever it changes, so a pause outlasts a restart of either.
+// No file: nothing is paused. `tm push` and `tm pull` by hand do not look at it.
+const SYNC_PAUSE_PATH = path.join(PROJECT_ROOT, '.tm-sync-pause.json');
+
+function readSyncPause() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(SYNC_PAUSE_PATH, 'utf8'));
+    return { pushing: raw.pushing === true, polling: raw.polling === true };
+  } catch (e) {
+    return { pushing: false, polling: false };
+  }
+}
+
+// Written whole, then renamed into place, so the daemon never reads half of it.
+function writeSyncPause(pause) {
+  const next = { pushing: pause.pushing === true, polling: pause.polling === true };
+  const tmp = `${SYNC_PAUSE_PATH}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(next));
+  fs.renameSync(tmp, SYNC_PAUSE_PATH);
+  return next;
+}
 
 function loadDotenv() {
   let dotenv = null;
@@ -813,4 +836,4 @@ function resolveConfig() {
   };
 }
 
-module.exports = { resolveConfig, loadDotenv, parseConfig, upgradeRaw, shortPath, normalizeFilters, DEFAULT_CONFIG_PATH, EXAMPLE_CONFIG_PATH, DEFAULT_DATA_DIR, POLL_STATE_PATH };
+module.exports = { resolveConfig, loadDotenv, parseConfig, upgradeRaw, shortPath, normalizeFilters, DEFAULT_CONFIG_PATH, EXAMPLE_CONFIG_PATH, DEFAULT_DATA_DIR, POLL_STATE_PATH, SYNC_PAUSE_PATH, readSyncPause, writeSyncPause };

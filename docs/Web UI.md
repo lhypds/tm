@@ -38,7 +38,9 @@ The status bar at the bottom counts the tasks shown and names their folder (the 
 at its right end is the host of the server this machine syncs with (`SYNC_SERVER` in `.env`, without the scheme),  
 when there is one. With `POLLING=1` a dot follows it, for taskmgrd's pulls from that server: green while the last one  
 went through recently (within twice `POLLING_INTERVAL`, three minutes at least), red when it failed or none came in  
-time (the daemon is not running); the tooltip says which, with the time and the error. On a server's page opened on one  
+time (the daemon is not running); the tooltip says which, with the time and the error. A click on the dot (shown  
+whenever taskmgrd pushes or polls) opens a dialog that stops and starts its pushing and polling for a while (see  
+[taskmgrd.md](taskmgrd.md)); the dot is amber while either is stopped. On a server's page opened on one  
 of its machines, the right end names that machine instead (its machine id and a green dot), once it is found (see the  
 Machine runs dialog above). Both are links, opened in the same tab: the server's host leads to the web UI of that  
 server, the machine id to the web UI of this computer (`http://localhost:<port>`, the port its tm answered on). `shift` + `r` follows whichever  

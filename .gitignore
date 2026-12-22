@@ -30,3 +30,5 @@ dist/
 
 # the runs of Claude Code and the tm commands given to the machines, one json each (see ai/store.js)
 /data/runs/
+# what of taskmgrd is paused from the web UI (the dialog of the dot in its status bar)
+/.tm-sync-pause.json

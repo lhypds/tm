@@ -32,7 +32,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { spaceKey } = require('./server/sync');
-const { loadDotenv, POLL_STATE_PATH } = require('./server/config');
+const { loadDotenv, POLL_STATE_PATH, SYNC_PAUSE_PATH, readSyncPause } = require('./server/config');
 const { trimLogs } = require('./utils/logfile');
 
 // What .env turns on, looked at before push.js is loaded (it exits with an error when the server is
@@ -80,6 +80,12 @@ function pollingInterval() {
   return n;
 }
 
+// What the web UI paused (the dialog of the dot in its status bar; see SYNC_PAUSE_PATH in
+// server/config.js): { pushing, polling }. While pushing is paused nothing is scanned or pushed and
+// the server is not asked what it has; while polling is, no pull runs. The folders stay watched, and
+// what changed meanwhile is found by the rescan that a resume starts (see applyPause).
+let paused = readSyncPause();
+
 // What the server has: the hash of its config and of each space's snapshot. Kept up to date with
 // every push, and asked again at each rescan.
 let onServer = { config: null, spaces: {} };
@@ -115,7 +121,7 @@ async function pushJob(job) {
 // Push what is queued; resolves once the queue is empty, or a failed push has scheduled a retry.
 // Nothing is pushed while a pull runs (see poll): the folders are scanned again when it is through.
 function drain() {
-  if (pulling) return Promise.resolve();
+  if (pulling || paused.pushing) return Promise.resolve();
   if (!drainPromise) drainPromise = drainQueue().finally(() => { drainPromise = null; });
   return drainPromise;
 }
@@ -176,6 +182,7 @@ function scanRoot(root, why = 'changed') {
 async function scanRootNow(r, why) {
   const root = r.root;
   if (pulling) return;  // the pull is writing here; every folder is scanned again once it is through (see poll)
+  if (paused.pushing) return;  // every folder is scanned again when pushing is resumed (see applyPause)
   if (!isDir(root)) {
     if (!r.missing) {
       warn(`${root}: folder not found (${r.spaces.map(label).join(', ')}); waiting for it`);
@@ -203,6 +210,7 @@ async function scanRootNow(r, why) {
   }
   if (roots.get(root) !== r || r.scanSeq !== seq) return;
   if (pulling) return;  // a pull began while the snapshot was taken: it is of the folder before the pull
+  if (paused.pushing) return;
   const { entries, blobs, hash } = snap;
   let queued = 0;
   for (const s of r.spaces) {
@@ -251,6 +259,7 @@ function forgetRoot(r) {
 // Read taskmgr.json again: push it when the server has another one, watch the tasks folders it
 // lists (and no longer the ones gone), and compare every folder with the server.
 function reconcile() {
+  if (paused.pushing) return;  // taskmgr.json is read again when pushing is resumed
   const c = readConfig();
   if (c) {
     if (current && c.hash !== current.hash) log('taskmgr.json changed');
@@ -286,7 +295,7 @@ function reconcile() {
 let schedulerTimer = null;
 function scanScheduler() {
   if (schedulerTimer) { clearTimeout(schedulerTimer); schedulerTimer = null; }
-  if (pulling) return;  // the pull is writing the days; they are looked at again once it is through
+  if (pulling || paused.pushing) return;  // the pull is writing the days, or pushing is paused; they are looked at again after
   let changed = false;
   try { changed = schedulerChanged(); } catch (e) { warn(`scheduler: ${e.message}`); }
   if (changed) enqueue({ key: 'scheduler' });
@@ -323,6 +332,7 @@ let startup = true;
 let rescanRetry = null;  // the retry of a failed rescan, if one is waiting: a new rescan replaces it
 async function rescan() {
   if (rescanRetry) { clearTimeout(rescanRetry); rescanRetry = null; }
+  if (paused.pushing) return;
   syncLog('info', `polling ${SERVER}`);
   try {
     const state = await serverState();
@@ -419,8 +429,8 @@ async function flushChanges() {
 // rescan. The next pull is POLLING_INTERVAL_S after this one ends, so they never overlap.
 async function poll() {
   if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
-  if (pulling) return;
-  if (PUSHING) await flushChanges();
+  if (pulling || paused.polling) return;
+  if (PUSHING && !paused.pushing) await flushChanges();
   await drain();
   pulling = true;
   log('polling: tm pull');
@@ -439,8 +449,41 @@ async function poll() {
     syncLog(false, `polling: ${failed}`);
   }
   writePollState({ at: Date.now(), ok: !failed, error: failed || null, interval: POLLING_INTERVAL_S });
-  pollTimer = setTimeout(poll, POLLING_INTERVAL_S * 1000);
+  if (!paused.polling) pollTimer = setTimeout(poll, POLLING_INTERVAL_S * 1000);
   if (PUSHING) await rescan();
+}
+
+// ---------- paused from the web UI ----------
+
+// The pause file changed: stop or take up again what it says. A push or a pull under way is not cut
+// short (the job being sent, or the pull, ends; nothing follows it). Pausing pushing drops what was
+// queued and the retries; resuming asks the server what it has and compares everything, as a rescan,
+// so what changed here meanwhile (taskmgr.json too) goes out then. Resuming polling pulls at once,
+// which, as every pull, pushes first and rescans after.
+function applyPause() {
+  const was = paused;
+  paused = readSyncPause();
+  const pushingChanged = PUSHING && paused.pushing !== was.pushing;
+  const pollingChanged = POLLING && paused.polling !== was.polling;
+  if (pushingChanged) {
+    const line = paused.pushing ? 'pushing paused from the web UI' : 'pushing resumed from the web UI';
+    log(line);
+    syncLog('info', line);
+    if (paused.pushing) {
+      queue.clear();
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      if (rescanRetry) { clearTimeout(rescanRetry); rescanRetry = null; }
+      failures = 0;
+    }
+  }
+  if (pollingChanged) {
+    const line = paused.polling ? 'polling paused from the web UI' : 'polling resumed from the web UI';
+    log(line);
+    syncLog('info', line);
+    if (paused.polling && pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+  }
+  if (pollingChanged && !paused.polling) poll();
+  else if (pushingChanged && !paused.pushing && !pulling) rescan();  // a pull under way rescans when it ends
 }
 
 // ---------- main ----------
@@ -450,8 +493,9 @@ syncLog('info', `taskmgrd started (server ${SERVER}, machine ${MACHINE_ID})`);
 log(`  config     : ${CONFIG_PATH}`);
 log(`  server     : ${SERVER}`);
 log(`  machine    : ${MACHINE_ID}`);
-log(`  pushing    : ${PUSHING ? 'on' : 'off (PUSHING=0 in .env)'}`);
-log(`  polling    : ${POLLING ? `tm pull every ${POLLING_INTERVAL_S % 60 === 0 ? `${POLLING_INTERVAL_S / 60} min` : `${POLLING_INTERVAL_S}s`}` : 'off (POLLING=1 in .env turns it on)'}`);
+const pausedNote = ' (paused from the web UI: the dot in its status bar resumes it)';
+log(`  pushing    : ${PUSHING ? `on${paused.pushing ? pausedNote : ''}` : 'off (PUSHING=0 in .env)'}`);
+log(`  polling    : ${POLLING ? `tm pull every ${POLLING_INTERVAL_S % 60 === 0 ? `${POLLING_INTERVAL_S / 60} min` : `${POLLING_INTERVAL_S}s`}${paused.polling ? pausedNote : ''}` : 'off (POLLING=1 in .env turns it on)'}`);
 const windowDesc = `each run in a terminal window here${process.platform === 'darwin' ? ` (${AI_RUNNER_TERMINAL === 'iterm' ? 'iTerm2' : 'Terminal.app'})` : ''}${AI_RUNNER_WINDOW_CLOSE ? `, closed ${AI_RUNNER_WINDOW_CLOSE}s after the run` : ', kept until Enter'}`;
 log(`  ai runner  : ${AI_RUNNER ? `on: runs Claude Code here for the server${AI_RUNNER_WINDOW ? `, ${windowDesc}` : ' (AI_RUNNER_WINDOW=1 in .env opens a terminal window for each run)'}` : 'off (AI_RUNNER=1 in .env turns it on)'}`);
 if (AI_RUNNER_WINDOW && terminalSetting && !['terminal', 'iterm', 'iterm2'].includes(terminalSetting)) warn(`AI_RUNNER_TERMINAL=${terminalSetting} is not "terminal" or "iterm"; using Terminal.app`);
@@ -466,9 +510,11 @@ for (const s of spacesOf(first.works)) log(`  ${s.repository ? 'repository' : 'w
 // machine's changes, say) is taken in first, and the push that follows sends the folders as merged.
 if (PUSHING) watchConfig();
 if (PUSHING) watchScheduler();
-if (POLLING) poll();
+// What is paused from the web UI (see applyPause) does not start until it is resumed there.
+if (POLLING && !paused.polling) poll();
 else if (PUSHING) rescan();
 if (PUSHING) setInterval(rescan, RESCAN_MS);
+if (PUSHING || POLLING) fs.watchFile(SYNC_PAUSE_PATH, { interval: 1000 }, applyPause);
 
 // The runner: the server's commands carried out here, and, with AI_RUNNER=1, Claude Code run here
 // for the server (ai/runner.js), logging what claude writes to

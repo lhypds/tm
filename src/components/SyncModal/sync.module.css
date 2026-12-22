@@ -1,0 +1,40 @@
+.modal {
+  max-width: 420px;
+  width: 100%;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.server {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* What the daemon does, a row each: its name, how it is, and the button that stops or starts it. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.name {
+  flex: none;
+  min-width: 72px;
+}
+
+.state {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  color: var(--muted);
+  line-height: 1.5;
+}

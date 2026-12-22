@@ -37,7 +37,7 @@ const {
   compareIdsDesc
 } = require('../utils/task');
 const { getEditor, openInCode } = require('../utils/editor');
-const { resolveConfig, shortPath, POLL_STATE_PATH } = require('./config');
+const { resolveConfig, shortPath, POLL_STATE_PATH, readSyncPause, writeSyncPause } = require('./config');
 const { createAuthApp } = require('./auth');
 const { createSyncApp, isMirrored, spaceKey } = require('./sync');
 const { createAiApp, createAiRunnerApp, isRunnerConnected, isMachineLinked, openOnMachine, codeOnMachine, newEventOnMachine } = require('./ai');
@@ -547,22 +547,41 @@ app.get('/api/settings', (req, res) => {
 // each one (POLL_STATE_PATH, see taskmgrd's poll): `at` when it ended (ms; null when there has been
 // none), `ok` whether it went through, `error` why not, and `fresh` whether it is recent enough for
 // the daemon to be taken as running: within twice the polling interval, three minutes at least.
+// `pushing` is whether the daemon pushes (PUSHING not 0 in .env, with a SYNC_SERVER), and `paused`
+// what of the two is stopped from the dialog of that dot for now: { pushing, polling } (see
+// SYNC_PAUSE_PATH in server/config.js).
 const isOn = (v) => /^(1|true|yes|on)$/i.test(String(v || '').trim());
 function pollingStatus() {
-  const on = isOn(process.env.POLLING) && !!String(process.env.SYNC_SERVER || '').trim();
+  return { ...lastPull(), paused: readSyncPause() };
+}
+function lastPull() {
+  const hasServer = !!String(process.env.SYNC_SERVER || '').trim();
+  const on = isOn(process.env.POLLING) && hasServer;
+  const pushing = hasServer && (String(process.env.PUSHING || '').trim() === '' || isOn(process.env.PUSHING));
   let last = null;
   try {
     last = JSON.parse(fs.readFileSync(POLL_STATE_PATH, 'utf8'));
   } catch (e) {
     // no pull yet
   }
-  if (!last || typeof last.at !== 'number') return { on, at: null, ok: null, error: null, fresh: false };
+  if (!last || typeof last.at !== 'number') return { on, pushing, at: null, ok: null, error: null, fresh: false };
   const interval = Number(last.interval) || Number(process.env.POLLING_INTERVAL) || 600;
   const staleMs = Math.max(3 * 60 * 1000, 2 * interval * 1000);
-  return { on, at: last.at, ok: last.ok === true, error: last.error || null, fresh: Date.now() - last.at < staleMs };
+  return { on, pushing, at: last.at, ok: last.ok === true, error: last.error || null, fresh: Date.now() - last.at < staleMs };
 }
 
 app.get('/api/polling', (req, res) => {
+  res.json(pollingStatus());
+});
+
+// Stop or start again the daemon's pushing and polling: { paused: { pushing, polling } }, either
+// left out to stay as it is. The daemon takes it up within a second or so (it watches the file).
+app.put('/api/polling', (req, res) => {
+  const want = (req.body && req.body.paused) || {};
+  for (const k of ['pushing', 'polling']) {
+    if (want[k] !== undefined && typeof want[k] !== 'boolean') throw new HttpError(400, `paused.${k} must be true or false.`);
+  }
+  writeSyncPause({ ...readSyncPause(), ...want });
   res.json(pollingStatus());
 });
 
