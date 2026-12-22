@@ -35,6 +35,12 @@
   display: none;
 }
 
+/* No browser focus ring anywhere (the blue frame around a focused link, checkbox, summary, tabindex
+   box, ...). Zero specificity, so any outline a component draws itself still wins. */
+:where(:focus, :focus-visible) {
+  outline: none;
+}
+
 /* The page itself never moves: no rubber-band bounce at an edge, in either axis, and no swipe back
    through the history. On the viewport only: set on everything, the rule also stopped a wheel dead
    over anything that overflows but is not meant to scroll (a line cut with an ellipsis, a tool's
