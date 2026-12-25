@@ -182,6 +182,12 @@
   white-space: nowrap;
 }
 
+/* In the list the row never wraps and the table grows wider instead, so the from tag shows every
+   name whole, however long; only the board cuts them short. */
+.titleLines .fromName {
+  max-width: none;
+}
+
 .titleText + :global(.tag) {
   margin-left: 8px;
 }
