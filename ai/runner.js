@@ -28,7 +28,8 @@
 //
 // With `window` on (AI_RUNNER_WINDOW=1 in .env) each run also opens a terminal window on this machine
 // that shows the transcript as it grows and closes a while after the run (ai/window.js), for whoever
-// sits here; the server's browser is where the run is answered, as before.
+// sits here, whichever browser asked for the run (one on this very machine too); the server's browser
+// is where the run is answered, as before.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -88,13 +89,7 @@ async function* sseMessages(body) {
 // Returns { stop }.
 function startRunner({ server, token, machineId, log, warn, logFile, ai = true, port = null, commandLog = path.join(__dirname, '..', 'logs', 'command.log'), commandWindow = {}, window = false, runsDir = path.join(DEFAULT_DATA_DIR, 'runs', 'runner'), session = require('./session'), getWorks = () => resolveConfig().getWorks(), open = openFolder, code = openInCode, calendar = newEvent }) {
   session.configure({ logFile, machine: machineId, runsDir });
-  // The runs asked from a browser on this very machine (`window: false` in the command, see
-  // server/ai/ai.js), by id: they open no window here, the browser shows them already.
-  const noWindow = new Set();
-  const unwatch = ai && window ? watchRuns(session, { server, machine: machineId, log, warn, ...window, skip: (id) => noWindow.has(id) }) : null;
-  const offNoWindow = session.subscribe((event, data) => {
-    if (event === 'run' && data && data.status !== 'running' && data.status !== 'queued') noWindow.delete(data.id);
-  });
+  const unwatch = ai && window ? watchRuns(session, { server, machine: machineId, log, warn, ...window }) : null;
   const headers = { Authorization: `Bearer ${token}`, 'X-Machine-Id': encodeURIComponent(machineId), 'X-Ai-Runner': ai ? '1' : '0', ...(port ? { 'X-Web-Port': String(port) } : {}) };
 
   let stopped = false;
@@ -264,7 +259,6 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
       switch (cmd.type) {
         case 'run': {
           const { space, taskDir, made } = locate(cmd);
-          if (cmd.window === false && cmd.run) noWindow.add(String(cmd.run));
           const written = writeFiles(taskDir, cmd.files);
           const given = (Array.isArray(cmd.given) ? cmd.given : []).map(f => ({ name: String(f?.name || ''), data: Buffer.from(String(f?.data || ''), 'base64') }));
           const run = session.startRun({ id: String(cmd.run || '') || null, space, taskDir, taskRef: { work: space.work, repository: space.repository, rel: String(cmd.rel || '') }, after: afterOf(cmd.after), model: modelOf(cmd.model), files: given });
@@ -273,7 +267,6 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
         }
         case 'prompt': {
           // in a space's folder when the command names one (the new task dialog's Execute), else at home
-          if (cmd.window === false && cmd.run) noWindow.add(String(cmd.run));
           const inSpace = cmd.work ? { cwd: folderOf(cmd), work: String(cmd.work), repository: String(cmd.repository || ''), title: String(cmd.title || ''), after: afterOf(cmd.after) } : {};
           const given = (Array.isArray(cmd.given) ? cmd.given : []).map(f => ({ name: String(f?.name || ''), data: Buffer.from(String(f?.data || ''), 'base64') }));
           const run = session.startPrompt({ id: String(cmd.run || '') || null, prompt: cmd.prompt, ...inSpace, model: modelOf(cmd.model), files: given });
@@ -413,7 +406,6 @@ function startRunner({ server, token, machineId, log, warn, logFile, ai = true, 
       connected = false;
       if (abort) abort.abort();
       if (unwatch) unwatch();
-      offNoWindow();
       for (const c of tmRuns.values()) c.stop();
     }
   };

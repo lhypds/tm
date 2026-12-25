@@ -1,11 +1,5 @@
 import { request, json, q, sp } from "@utils/api";
-import { getHere } from "@utils/here";
 import { withModel } from "./model";
-
-// The machine this browser is on, sent with the requests that start a run: a run on that very machine
-// opens no terminal window there (the browser shows it already), one on another machine does (see
-// ai/window.js). Nothing when it is not known.
-const here = () => (getHere() ? { here: getHere() } : {});
 
 // The runs of Claude Code on tasks (server/ai/ai.js): starting one, answering what Claude asks, stopping
 // one. The runs themselves arrive live on the event stream (see useRuns). Each request that starts a
@@ -22,7 +16,7 @@ export const runEventsUrl = "/api/ai/events";
 // server picks, one whose runner is connected). `files` are the keys of the files given with the run
 // (see uploadPromptFile), which go into the run's record folder, for Claude to read.
 export const startRun = (space, rel, after = null, machine = null, files = []) =>
-  request("/api/ai/run", json("POST", { ...sp(space), rel, ...(after ? { after } : {}), ...(machine ? { machine } : {}), ...(files.length ? { files } : {}), ...withModel(), ...here() }));
+  request("/api/ai/run", json("POST", { ...sp(space), rel, ...(after ? { after } : {}), ...(machine ? { machine } : {}), ...(files.length ? { files } : {}), ...withModel() }));
 
 // Send a File to give with a run about to be started (dropped under the task's prompt): { key, name,
 // size }, `key` naming it to startRun. The server holds it until then.
@@ -37,7 +31,7 @@ export const uploadPromptFile = (file) =>
 // Execute): where a task of the space would run. `text` is the task text typed there, given to Claude
 // as context; `after` as in startRun. Resolves to { run } with its transcript.
 export const startSpacePrompt = (space, { prompt, text = "", after = null }) =>
-  request("/api/ai/prompt", json("POST", { ...sp(space), prompt, text, ...(after ? { after } : {}), ...withModel(), ...here() }));
+  request("/api/ai/prompt", json("POST", { ...sp(space), prompt, text, ...(after ? { after } : {}), ...withModel() }));
 
 // The machines Claude Code can be run on from here (those that sync with this server): { machines:
 // [{ name, seenAt, online, runner, linked, port }] }, `linked` whether the machine's taskmgrd is
@@ -54,7 +48,7 @@ export const forgetMachine = (machine) => request(`/api/ai/machines/${encodeURIC
 // `files` are the keys of the files given with it (see uploadPromptFile; the same keys can go to
 // several machines).
 export const startMachineRun = (machine, prompt, files = []) =>
-  request("/api/ai/machine/run", json("POST", { machine, prompt, ...(files.length ? { files } : {}), ...withModel(), ...here() }));
+  request("/api/ai/machine/run", json("POST", { machine, prompt, ...(files.length ? { files } : {}), ...withModel() }));
 
 // Run a tm command on `machine` ("/restart": `tm restart` there), started by its runner in a process
 // of its own; resolves to { ok, command, id } once started (400 when it is not a command that can be run

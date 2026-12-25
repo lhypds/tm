@@ -117,7 +117,7 @@ the server's web UI can so run code on this machine, with the permissions above:
 you trust.  
 
 Watching the runs here: with `AI_RUNNER_WINDOW=1` in `.env` as well, each run opens a terminal window on this machine as it  
-starts, which shows the transcript as the server's web UI does, Claude's text as it is written, each tool call with its  
+starts (whichever browser asked for it, one on this machine too), which shows the transcript as the server's web UI does, Claude's text as it is written, each tool call with its  
 result, what Claude asks (with "waiting for the answer in the web UI of ...", since the answer is still given in the  
 server's browser) and the answer when it comes, then how the run ended; it closes by itself `AI_RUNNER_WINDOW_CLOSE`  
 seconds later (3 when not set; 0 keeps it open), counted down on its last line, or on Enter before that; space stops the  

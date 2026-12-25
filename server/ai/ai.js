@@ -98,11 +98,6 @@ function httpError(status, message) {
   return e;
 }
 
-// Whether a run on `machine` was asked by a browser on that very machine (`here` in the body, see
-// src/ai/api.js): the run then opens no terminal window there, as the user already sees it in the
-// browser; a run on another machine opens one for whoever sits there (ai/window.js).
-const onHere = (body, machine) => !!machine && String(body?.here || '') === machine;
-
 // Open an event stream on res: returns the way to send an event. Comments keep it open; `onClose`
 // is called when the client goes.
 function eventStream(req, res, onClose) {
@@ -217,7 +212,7 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const asked = typeof body.machine === 'string' ? body.machine.trim() : '';
     const target = asked ? (where.machines || []).find(m => m.name === asked) : where.machine;
     if (!target) throw httpError(400, `"${asked}" does not sync this folder.`);
-    const run = await remote.startRun({ machine: target.name, task, taskDir, files, after, model, given, window: !onHere(body, target.name) });
+    const run = await remote.startRun({ machine: target.name, task, taskDir, files, after, model, given });
     letGo(keys);
     // Started there, where the prompt.txt is emptied too (session.startRun): this copy as well. The
     // run is going whatever comes of it.
@@ -252,7 +247,7 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     const asked = typeof body.machine === 'string' ? body.machine.trim() : '';
     const target = asked ? (where.machines || []).find(m => m.name === asked) : where.machine;
     if (!target) throw httpError(400, `"${asked}" does not sync this folder.`);
-    const run = await remote.startPrompt({ machine: target.name, prompt, ...ref, window: !onHere(body, target.name) });
+    const run = await remote.startPrompt({ machine: target.name, prompt, ...ref });
     res.status(201).json({ run: remote.publicRun(run, true) });
   });
 
@@ -339,7 +334,7 @@ function createAiApp({ config, logFile, machine, locate = () => ({ remote: false
     if (typeof body.prompt !== 'string' || !body.prompt.trim()) throw httpError(400, 'Missing prompt.');
     // the files given with it: each machine run on gets them, so they are let go by themselves, in time
     const given = held(Array.isArray(body.files) ? body.files.map(String) : [], '');
-    const run = await remote.startPrompt({ machine: name, prompt: body.prompt, model: modelOf(body.model), given, window: !onHere(body, name) });
+    const run = await remote.startPrompt({ machine: name, prompt: body.prompt, model: modelOf(body.model), given });
     res.status(201).json({ run: remote.publicRun(run, true) });
   });
 
