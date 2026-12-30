@@ -40,7 +40,7 @@ Starts the web UI under pm2, and taskmgrd, the sync daemon, with it when `SYNC_S
 Stops both (`stop.sh` / `stop.bat`).  
 
 `tm restart`  
-Pulls the latest code of taskmgr, installs and rebuilds, then stops and starts both (`restart.sh` / `restart.bat`).  
+Pulls the latest code of taskmgr, installs and rebuilds, then stops both, restarts the pm2 daemon itself (`pm2 update`: its other apps are brought back too) and starts both (`restart.sh` / `restart.bat`).  
 
 `tm status`  
 Shows whether the web UI and taskmgrd run under pm2, one row each, with their pm2 state (`online`, `stopped`, `errored`, or `not started` when pm2 does not know them), pid, uptime, restart count and memory, and the URL of the web UI when it runs:  

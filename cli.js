@@ -1182,7 +1182,7 @@ const USAGE = `Usage: tm [<folder> | config | run | push | pull | start | stop |
   tm pull         fetch taskmgr.json, the tasks and their files from the server, adding, updating and deleting the tasks the server deleted
   tm start        start the web UI under pm2, and taskmgrd, the sync daemon, with it when SYNC_SERVER is set in .env (start.sh / start.bat)
   tm stop         stop both (stop.sh / stop.bat)
-  tm restart      pull the latest code, install and rebuild, then stop and start both (restart.sh / restart.bat)
+  tm restart      pull the latest code, install and rebuild, then stop both, restart the pm2 daemon and start both (restart.sh / restart.bat)
   tm status       show whether the web UI and taskmgrd run under pm2: state, pid, uptime, restarts, memory (exits with 1 when one is not online)
   tm exec <command>
                   run a shell command, anything the system has (e.g. tm exec "ls -la"), with its output, exiting as it does;
